@@ -1,0 +1,7 @@
+numpy
+scikit-learn
+pytest
+verilator          # PyPI wrapper; provides the `verilator-cli` command (a native `verilator` also works)
+yowasp-yosys       # yosys + sby (formal flow); native yosys/sby also work
+bitwuzla           # SMT solver used by formal/bmc.py
+z3-solver          # optional: `--backend sby --engine "smtbmc z3"`

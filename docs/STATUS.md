@@ -1,0 +1,100 @@
+# Status
+
+State of the scaffold on 18 Dec 2026. Every number here was printed by a run in this repository; the raw data
+are under `results/`. Nothing has been reviewed by anyone outside the repository, and nothing has been published.
+
+## What ran
+
+| Item | Result |
+|---|---|
+| Unit and property tests (`make test`) | 44 passed, also on a fresh copy of the tree without build products (165 s, 2 cores) |
+| Python model against Verilator RTL, random faults | 17,500 faults over 7 configurations, 0 mismatches |
+| Tile campaign | 16 result files, 384,964 fault points, 69,515,200 simulations (`results/manifest.json`) |
+| Application campaign | 4,000 transient flips and 400 permanent stuck-ats for each of three checker variants, on a 64-32-10 INT8 MLP (digits, 360 test images) |
+| Bounded formal runs (`results/formal/results.jsonl`, an append-only log: the last entry per job counts; five early liveness jobs logged ERROR before a fix and were rerun) | 195 distinct jobs: N=2: 91 PASS, 29 FAIL; N=3: 45 PASS, 24 FAIL, 6 TIMEOUT |
+| Exhaustive cross-check, N=2, K=2, DW=2, AW=4 (all 2^16 operand pairs) | 120 cells compared with the formal verdicts: 91 PASS and 29 FAIL, 0 disagreements |
+| Counterexample replay | 45 safety FAILs replayed as SDC in both the Python model and the RTL; 8 FAIL entries carry no replay record |
+
+## Results
+
+Network: float accuracy 0.9667, INT8 accuracy 0.9639 (360 test images). RTL logits equal the plain integer reference.
+
+**Tile level, 4x4 array, 8-bit operands, 32-bit accumulators, uniform random operands (400 pairs), flips during the compute window.**
+Share of fault points that gave wrong output with no alarm:
+
+| Checker | ACC | ACT | WGT | CTL | CHK |
+|---|---|---|---|---|---|
+| none | 1.0 | 0.29944 | 0.29981 | 0.49921 | n/a |
+| scalar, equal weights | 0.0 | 0.00031 (0.00006-0.00062) | 0.00050 (0.00019-0.00087) | 0.14992 | 0.0 |
+| scalar, odd weights | 0.0 | 0.0 | 0.00006 (0-0.00019) | 0.15 | 0.0 |
+| row + column | 0.0 | 0.0 | 0.0 | 0.14979 | 0.0 |
+
+Brackets are 95 % intervals as written by `analysis/summarize.py`. ACC, ACT, WGT, CTL, CHK are the register classes in `docs/THREAT_MODEL.md`.
+
+**Register bits with at least one silent case, scalar checker, equal weights, compute-window flips** (`docs/figures/fig_blindspot_sites.png`):
+
+| N | ACT, uniform | WGT, uniform | ACT, real tiles | WGT, real tiles |
+|---|---|---|---|---|
+| 2 | 0 of 32 | 0 of 32 | 0 of 32 | 0 of 32 |
+| 3 | 24 of 72 | 24 of 72 | 24 of 72 | 0 of 72 |
+| 4 | 64 of 128 | 64 of 128 | 64 of 128 | 0 of 128 |
+| 8 | 128 of 512 | 320 of 512 | 192 of 512 | 0 of 512 |
+
+N=8 used 100 operand pairs, so those counts can understate. The values 0, 24 and 64 for N = 2, 3 and 4 equal (N-2)*N*8; that formula was read off those three
+counts and is not derived. The N=8 counts stay below it. "Real tiles" are tiles taken from MLP inference; there the WGT blind spot never fired.
+
+**Check cycle and stuck-at, N=4, uniform data.** A flip of an accumulator bit at the edge that ends the check cycle was silent for all 512 accumulator
+bits under every checker, including none. Stuck-at faults in accumulators were detected under the scalar and row+column checkers (silent share 0.0);
+stuck-ats in ACT and WGT had a small silent share under the scalar checker (about 0.001) and none under row+column. `done` stuck at 1 and counter faults
+give silent corruption or a hang under every checker.
+
+**Application level** (`results/summary/ai_*_summary.csv`, `docs/figures/fig_ai_bit_position.png`). Transient flips, 4,000 per checker:
+
+| Checker | Top-1 label changed | Changed with no alarm | Hangs |
+|---|---|---|---|
+| none | 490 | 490 | 21 |
+| scalar | 459 | 32 (rate 0.8 %, interval 0.57-1.13 %) | 17 |
+| row + column | 380 | 24 (rate 0.6 %, interval 0.40-0.89 %) | 8 |
+
+All 32 and all 24 silent label changes were accumulator flips in the check cycle. Among 400 permanent stuck-ats per checker, the undetected ones that
+changed a label were 1 (scalar) and 2 (row+column), all in control registers; 3 and 1 hung.
+Without a checker, none of 589 accumulator flips in bits 0-7 changed a label, 2 of 315 in bits 8-11 did, 24 of 291 in bits 12-15, and about a third in bits 16-31.
+Check-cycle accumulator flips with the scalar checker changed a label in 0 % of 91 (bits 0-11), 12.1 % of 33 (bits 12-15) and 26.2 % of 107 (bits 16-31) cases;
+with row+column, 0 % of 67, 0 % of 20 and 24.7 % of 97.
+
+**Formal** (bounded, SMT; PASS means no counterexample within the stated size, FAIL carries a replayed counterexample).
+At (N,K,DW,AW) = (2,2,2,4), for the scalar checker (equal and odd weights) and the full checker, compute-window flips, stuck-at-0 and stuck-at-1 in ACC, ACT,
+WGT and CHK all PASS. FAILs under every checker: accumulator flip in the check cycle; a counter flip and `done` stuck at 1 (silent corruption); a counter flip
+as a liveness failure (hang). With no checker, compute-window ACC, ACT and WGT faults FAIL, as expected.
+At (3,2,2,4), the scalar checker FAILs for ACT and WGT in all three fault modes, with equal and with odd weights (12 cells). The full checker (equal weights
+only was run) PASSES every compute-window ACC, ACT, WGT and CHK cell. Six scalar-checker accumulator jobs at N=3 hit the 60 s limit; they are TIMEOUT, not PASS.
+
+## What this does not show
+
+- **Formal scale.** Proofs hold only at 2-bit operands (a few 3-bit cases) and the stated N, K, AW. A PASS is a bounded proof (UNSAT) for those sizes. At 4-bit
+  operands and 8-bit accumulators, N=2, both z3 and Bitwuzla timed out. The difficulty is the identity "sum of products = product of sums". Nothing is proven at
+  8/32 bits.
+- **Unproven lemma.** Formal verdicts assume the fault-free array and checker are correct. That is supported by simulation (tests, and exhaustive checks at
+  small widths), not proved at full width.
+- **Single fault.** One fault per run. No multiple faults, no correlated faults.
+- **Buffers.** The activation and weight buffers are assumed ECC-protected and are not fault sites.
+- **Control logic.** Not hardened. The control-fault rows above are a property of this sequencer, not of ABFT.
+- **Model.** A tiny MLP on the digits dataset. Nothing here says how a transformer or a large CNN behaves.
+- **Blind-spot rate.** Rare on random data (about 3 in 10,000 flips at N=4), so a rate estimated from few samples is uncertain; the site counts above are more reliable than the rates.
+- **Area.** The checker cell counts below are from a generic yosys synthesis of the unoptimised reference checker, not a cost claim for ABFT. Cell counts for N=4, K=4, DW=8,
+  AW=32: no checker 17,782; scalar equal weights 23,411 (+31.7 %); scalar odd weights 29,357 (+65.1 %); row+column 31,947 (+79.7 %).
+- **Untested.** `flow/sg13g2/` (the ORFS configuration for IHP SG13G2) and `.github/workflows/ci.yml` have never been run.
+- **Literature.** `docs/PRIOR_ART.md` lists every entry as not read in full. No novelty claim should be made until the papers are read and the check is repeated.
+- **Licence.** None chosen.
+
+## Setup used
+
+Python 3.13.18; numpy 2.5.5, scikit-learn 1.10.0, pytest 9.2.0, verilator 5.54.0 (PyPI wrapper, command `verilator-cli`), yowasp-yosys 0.72, bitwuzla 0.11.1, z3-solver 5.5.0.
+Machine: 2 cores, no GPU. yowasp-yosys is a WASI build that sees only its working directory, so `formal/run_formal.py` copies sources into its work folder.
+`tools/make_shims.sh DIR` writes `yosys`, `yosys-smtbmc` and `yosys-witness` wrappers; set `SDC_TOOLS=DIR`. There is no standalone `abc`, so SymbiYosys engines that need
+it are unavailable; the Bitwuzla flow (`formal/bmc.py`) is the default. Seeds: tile campaign 20261218, application campaign 20261219; each output file has its own derived seed.
+
+## Plan and gate
+
+See `docs/PLAN.md`. Go or no-go at the end of week 3: either a lemma-based proof at 8/32 bits for N >= 3, or a clear, explainable structure on a real quantised
+model rather than the digits MLP. If neither holds, ship the repository and a preprint and stop.

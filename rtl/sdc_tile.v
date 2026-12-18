@@ -1,0 +1,267 @@
+// -----------------------------------------------------------------------------
+// sdc_tile - N x N output-stationary INT8 systolic tile with optional
+// algorithm-based fault tolerance (ABFT) checksum checker and built-in
+// single-fault injection hooks.
+//
+//   C = A * W        A: N x K (activations)   W: K x N (weights)
+//   operands: signed DW bits; accumulators and C: signed AW bits, wrapping
+//   (mod 2^AW), AW >= 2*DW.
+//
+// CHK = 0  no checker
+// CHK = 1  "light" ABFT: one scalar check  sum_ij u_i v_j C_ij == (u'A)(Wv)
+// CHK = 2  "full"  ABFT: per-row and per-column checks (Huang-Abraham style)
+// WM  = 0  checksum weights u_i = v_j = 1;   WM = 1: u_i = 2i+1, v_j = 2j+1
+// FI  = 1  compile the fault-injection hooks (simulation, formal)
+// FI  = 0  strip them (synthesis)
+//
+// Timeline (cycle c counted from the first cycle after the start edge):
+//   c = 0 .. T-1   compute      (T = K + 2N - 2)
+//   c = T          check cycle  alarm_r <= mismatch, done <= 1
+//   c = T+1        done is visible; the consumer samples C and alarm here
+//
+// Fault model (when FI = 1): ONE state bit selected by fi_idx is
+//   fi_mode 0: flipped at the clock edge ending the cycle where fi_en is high
+//   fi_mode 1: stuck at 0 while fi_en is high (hold fi_en high for permanent)
+//   fi_mode 2: stuck at 1 while fi_en is high
+// applied to the register's next-state value.
+// -----------------------------------------------------------------------------
+`default_nettype none
+module sdc_tile #(
+    parameter N   = 4,
+    parameter K   = 4,
+    parameter DW  = 8,
+    parameter AW  = 32,
+    parameter CHK = 2,
+    parameter WM  = 0,
+    parameter FI  = 1
+) (
+    input  wire                clk,
+    input  wire                rst_n,
+    input  wire                start,
+    input  wire [N*K*DW-1:0]   a_flat,    // A[i][k] at bits ((i*K+k)*DW +: DW)
+    input  wire [K*N*DW-1:0]   w_flat,    // W[k][j] at bits ((k*N+j)*DW +: DW)
+    output wire                busy_o,
+    output wire                done_o,
+    output wire                alarm_o,
+    output wire [N*N*AW-1:0]   c_flat,    // C[i][j] at bits ((i*N+j)*AW +: AW)
+    input  wire                fi_en,
+    input  wire [1:0]          fi_mode,
+    input  wire [31:0]         fi_idx
+);
+`include "sdc_layout.vh"
+
+    // checksum weights (elaboration-time constants)
+    function integer wgt;
+        input integer x;
+        begin wgt = (WM == 0) ? 1 : (2*x + 1); end
+    endfunction
+
+    // ---------------- fault selection: one-hot over all sites ----------------
+    wire [NSITES-1:0] fsel;
+    generate
+        if (FI != 0) begin : g_fsel
+            assign fsel = fi_en ? ({{(NSITES-1){1'b0}}, 1'b1} << fi_idx) : {NSITES{1'b0}};
+        end else begin : g_nofsel
+            assign fsel = {NSITES{1'b0}};
+        end
+    endgenerate
+    // padded copy so the mode-dependent checker slices below always exist
+    localparam PADW = 2*N*AW + AW + 2;
+    wire [NSITES+PADW-1:0] fselp = {{PADW{1'b0}}, fsel};
+`define FAPPLY(D, S) ((fi_mode == 2'd0) ? ((D) ^ (S)) : (fi_mode == 2'd1) ? ((D) & ~(S)) : ((D) | (S)))
+
+    // ---------------- state ----------------
+    reg [N*K*DW-1:0] a_buf;
+    reg [K*N*DW-1:0] w_buf;
+    reg [N*N*AW-1:0] acc;
+    reg [N*N*DW-1:0] a_r, w_r;
+    reg [CW-1:0]     cnt;
+    reg              busy, done;
+    reg [AW-1:0]     p_acc;              // CHK=1 scalar predictor
+    reg [N*AW-1:0]   pr_acc, pc_acc;     // CHK=2 row / column predictors
+    reg              alarm_r;
+
+    wire start_ok = start && !busy;
+    wire in_chk   = busy && (cnt == T);
+    wire en       = busy && (cnt < T);
+    wire kv       = busy && (cnt < K);   // checker predictor lane active (uses cnt as k)
+
+    // ---------------- edge feeds (skewed) ----------------
+    wire [N*DW-1:0] edge_a, edge_w;
+    genvar gi, gj;
+    generate
+        for (gi = 0; gi < N; gi = gi + 1) begin : g_ea
+            /* verilator lint_off UNSIGNED */
+            wire inr = en && (cnt >= gi) && ((cnt - gi) < K);
+            /* verilator lint_on UNSIGNED */
+            assign edge_a[gi*DW +: DW] = inr ? a_buf[(gi*K + (cnt - gi))*DW +: DW] : {DW{1'b0}};
+        end
+        for (gj = 0; gj < N; gj = gj + 1) begin : g_ew
+            /* verilator lint_off UNSIGNED */
+            wire inc = en && (cnt >= gj) && ((cnt - gj) < K);
+            /* verilator lint_on UNSIGNED */
+            assign edge_w[gj*DW +: DW] = inc ? w_buf[((cnt - gj)*N + gj)*DW +: DW] : {DW{1'b0}};
+        end
+    endgenerate
+
+    // ---------------- processing elements ----------------
+    wire [N*N*AW-1:0] acc_d;
+    wire [N*N*DW-1:0] a_d, w_d;
+    generate
+        for (gi = 0; gi < N; gi = gi + 1) begin : g_row
+            for (gj = 0; gj < N; gj = gj + 1) begin : g_pe
+                wire signed [DW-1:0] ai;
+                wire signed [DW-1:0] wi;
+                if (gj == 0) begin : g_a0
+                    assign ai = edge_a[gi*DW +: DW];
+                end else begin : g_an
+                    assign ai = a_r[(gi*N + gj - 1)*DW +: DW];
+                end
+                if (gi == 0) begin : g_w0
+                    assign wi = edge_w[gj*DW +: DW];
+                end else begin : g_wn
+                    assign wi = w_r[((gi - 1)*N + gj)*DW +: DW];
+                end
+                wire signed [AW-1:0] accq = acc[(gi*N + gj)*AW +: AW];
+                wire signed [AW-1:0] accn = accq + ai * wi;
+                assign acc_d[(gi*N + gj)*AW +: AW] = start_ok ? {AW{1'b0}} : en ? accn : accq;
+                assign a_d  [(gi*N + gj)*DW +: DW] = start_ok ? {DW{1'b0}} : en ? ai   : a_r[(gi*N + gj)*DW +: DW];
+                assign w_d  [(gi*N + gj)*DW +: DW] = start_ok ? {DW{1'b0}} : en ? wi   : w_r[(gi*N + gj)*DW +: DW];
+            end
+        end
+    endgenerate
+
+    // ---------------- ABFT operands (from the ECC-protected buffers) ----------------
+    //   sa[k] = sum_i u_i * A[i][k]        sw[k] = sum_j W[k][j] * v_j      (mod 2^AW)
+    reg [K*AW-1:0] sa_v, sw_v;
+    reg signed [AW-1:0] t_s;
+    integer ii, jj, kk;
+    always @* begin
+        sa_v = {K*AW{1'b0}};
+        sw_v = {K*AW{1'b0}};
+        t_s  = 0;
+        for (kk = 0; kk < K; kk = kk + 1) begin
+            t_s = 0;
+            for (ii = 0; ii < N; ii = ii + 1)
+                t_s = t_s + wgt(ii) * $signed(a_buf[(ii*K + kk)*DW +: DW]);
+            sa_v[kk*AW +: AW] = t_s;
+            t_s = 0;
+            for (jj = 0; jj < N; jj = jj + 1)
+                t_s = t_s + wgt(jj) * $signed(w_buf[(kk*N + jj)*DW +: DW]);
+            sw_v[kk*AW +: AW] = t_s;
+        end
+    end
+
+    // ---------------- ABFT actual sums (from the accumulators) and mismatch ----------------
+    reg signed [AW-1:0] s_tot, s_one;
+    reg [N*AW-1:0]      rsum_v, csum_v;
+    reg                 mismatch;
+    integer mi, mj;
+    always @* begin
+        s_tot  = 0;
+        rsum_v = {N*AW{1'b0}};
+        csum_v = {N*AW{1'b0}};
+        for (mi = 0; mi < N; mi = mi + 1) begin
+            s_one = 0;
+            for (mj = 0; mj < N; mj = mj + 1)
+                s_one = s_one + wgt(mj) * $signed(acc[(mi*N + mj)*AW +: AW]);
+            rsum_v[mi*AW +: AW] = s_one;
+            s_tot = s_tot + wgt(mi) * s_one;
+        end
+        for (mj = 0; mj < N; mj = mj + 1) begin
+            s_one = 0;
+            for (mi = 0; mi < N; mi = mi + 1)
+                s_one = s_one + wgt(mi) * $signed(acc[(mi*N + mj)*AW +: AW]);
+            csum_v[mj*AW +: AW] = s_one;
+        end
+        if (CHK == 0)      mismatch = 1'b0;
+        else if (CHK == 1) mismatch = (s_tot != $signed(p_acc));
+        else               mismatch = (rsum_v != pr_acc) || (csum_v != pc_acc);
+    end
+
+    // ---------------- predictor next-state (checker "MAC lanes") ----------------
+    wire signed [AW-1:0] sa_k = sa_v[cnt*AW +: AW];
+    wire signed [AW-1:0] sw_k = sw_v[cnt*AW +: AW];
+    reg [AW-1:0]   p_d;
+    reg [N*AW-1:0] pr_d, pc_d;
+    reg signed [AW-1:0] pt;
+    integer pi_, pj_;
+    always @* begin
+        p_d  = p_acc;
+        pr_d = pr_acc;
+        pc_d = pc_acc;
+        pt   = 0;
+        if (CHK == 1) begin
+            if (start_ok)  p_d = {AW{1'b0}};
+            else if (kv)   p_d = $signed(p_acc) + sa_k * sw_k;
+        end
+        if (CHK == 2) begin
+            if (start_ok) begin
+                pr_d = {N*AW{1'b0}};
+                pc_d = {N*AW{1'b0}};
+            end else if (kv) begin
+                for (pi_ = 0; pi_ < N; pi_ = pi_ + 1) begin
+                    pt = $signed(pr_acc[pi_*AW +: AW]) + $signed(a_buf[(pi_*K + cnt)*DW +: DW]) * sw_k;
+                    pr_d[pi_*AW +: AW] = pt;
+                end
+                for (pj_ = 0; pj_ < N; pj_ = pj_ + 1) begin
+                    pt = $signed(pc_acc[pj_*AW +: AW]) + sa_k * $signed(w_buf[(cnt*N + pj_)*DW +: DW]);
+                    pc_d[pj_*AW +: AW] = pt;
+                end
+            end
+        end
+    end
+
+    // ---------------- sequencer next-state ----------------
+    wire [CW-1:0] cnt_d   = start_ok ? {CW{1'b0}} : busy ? (cnt + 1'b1) : cnt;
+    wire          busy_d  = start_ok ? 1'b1 : in_chk ? 1'b0 : busy;
+    wire          done_d  = start_ok ? 1'b0 : in_chk ? 1'b1 : done;
+    wire          alarm_d = start_ok ? 1'b0 : in_chk ? mismatch : alarm_r;
+    wire [SZ_CTL-1:0] ctl_d = {done_d, busy_d, cnt_d};
+
+    // ---------------- registers, with the single-fault hook on every next-state ----------------
+    wire [SZ_CTL-1:0] ctl_f = `FAPPLY(ctl_d, fsel[OFF_CTL +: SZ_CTL]);
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            a_buf <= {N*K*DW{1'b0}};
+            w_buf <= {K*N*DW{1'b0}};
+            acc <= {N*N*AW{1'b0}};
+            a_r <= {N*N*DW{1'b0}};
+            w_r <= {N*N*DW{1'b0}};
+            cnt <= {CW{1'b0}};
+            busy <= 1'b0;
+            done <= 1'b0;
+            p_acc <= {AW{1'b0}};
+            pr_acc <= {N*AW{1'b0}};
+            pc_acc <= {N*AW{1'b0}};
+            alarm_r <= 1'b0;
+        end else begin
+            if (start_ok) begin
+                a_buf <= a_flat;
+                w_buf <= w_flat;
+            end
+            acc  <= `FAPPLY(acc_d, fsel[OFF_ACC +: SZ_ACC]);
+            a_r  <= `FAPPLY(a_d,   fsel[OFF_ACT +: SZ_ACT]);
+            w_r  <= `FAPPLY(w_d,   fsel[OFF_WGT +: SZ_WGT]);
+            cnt  <= ctl_f[CW-1:0];
+            busy <= ctl_f[CW];
+            done <= ctl_f[CW+1];
+            if (CHK == 1) begin
+                p_acc   <= `FAPPLY(p_d, fselp[OFF_CHK +: AW]);
+                alarm_r <= `FAPPLY(alarm_d, fselp[OFF_CHK + AW]);
+            end
+            if (CHK == 2) begin
+                pr_acc  <= `FAPPLY(pr_d, fselp[OFF_CHK +: N*AW]);
+                pc_acc  <= `FAPPLY(pc_d, fselp[OFF_CHK + N*AW +: N*AW]);
+                alarm_r <= `FAPPLY(alarm_d, fselp[OFF_CHK + 2*N*AW]);
+            end
+        end
+    end
+
+    assign busy_o  = busy;
+    assign done_o  = done;
+    assign alarm_o = (CHK == 0) ? 1'b0 : alarm_r;
+    assign c_flat  = acc;
+`undef FAPPLY
+endmodule
+`default_nettype wire

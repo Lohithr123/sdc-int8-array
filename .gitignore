@@ -1,0 +1,6 @@
+build/
+formal/work/
+__pycache__/
+.pytest_cache/
+*.vcd
+venv/

@@ -1,0 +1,28 @@
+# Plan, gates and venues
+
+Goal: a paper whose contribution is (1) a machine-checked classification of the faults an ABFT-protected INT8 matmul array cannot detect,
+(2) a measurement of how many of those reach a model's output, (3) an open benchmark (RTL, injection harness, scorer, results).
+
+## Milestones
+1. **Scaffold (done in this repository)**: RTL with injection hooks and three checker variants, independent model, harness, tests, bounded proofs at tiny sizes, tile and application campaigns.
+2. **Gate, end of week 3 - go / no-go.** Go if one of these holds, no-go otherwise (then ship the repository + preprint and stop):
+   - the formal flow proves a non-trivial claim at the real operand widths (DW=8, AW=32) for N >= 3, by a lemma decomposition (see below), or
+   - the application-level measurement shows a clear, explainable structure (e.g. SDC-to-top-1 propagation depends strongly on accumulator bit position and on layer), on a real quantised model rather than the digits MLP.
+3. Weeks 4-8: scale the model (a small CNN / transformer block with real INT8 PTQ), larger arrays, hardened sequencer variant (the control-logic holes), area/timing on SG13G2 (flow stub is untested).
+4. Weeks 8-12: write, internal review, re-run the literature check.
+
+## The formal scaling problem (measured, see docs/STATUS.md)
+Monolithic bit-blasting proves the full-ABFT claims at 2-bit operands and a few 3-bit cases within a minute or so, and times out at 4-bit operands.
+The difficulty is the arithmetic identity "sum of products = product of sums" that relates the checker's predictor to the array. Planned decomposition:
+1. L1: fault-free correctness of array and checker (identity proof at small widths; exhaustive/random simulation at full widths).
+2. L2: single-fault error-structure lemmas (a PE fault confines its error to a row, column or element; per-site error magnitudes are +-2^b * operand).
+3. L3: detection from the error structure (linear algebra mod 2^AW), proven symbolically for all N, K, with the weights as parameters.
+Each lemma has a different tool (SAT at small width, exhaustive enumeration over operand pairs for the multiplier lemma, algebraic proof).
+
+## Venues (check the calls; dates move)
+Realistic: reliability/test venues (VTS, IOLTS, DFT) or a verification-methodology venue (DVCon Europe) if framed as methodology; SELSE as a non-archival workshop.
+Stretch: a top-tier architecture or design-automation venue, which needs hardware evidence or a general theorem plus a senior co-author. Not a plan: main-track ISCA/MICRO/DAC.
+Suggested co-author route: a verification group with industry links (e.g. the Bristol Trustworthy Systems Lab). Contact them with the gate results, not before.
+
+## Disclosure
+Venues (IEEE among them) require disclosure of AI tools used in preparing a paper; check the submission rules and disclose as required.
