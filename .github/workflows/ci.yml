@@ -1,4 +1,4 @@
-# UNTESTED in the environment where this repository was prepared (the same commands were run by hand there).
+# Runs lint, the test suite and the tiny formal smoke suite (expected FAILs are counter-examples, not errors).
 name: ci
 on: [push, pull_request]
 jobs:

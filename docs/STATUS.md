@@ -85,7 +85,7 @@ only was run) PASSES every compute-window ACC, ACT, WGT and CHK cell. Six scalar
   AW=32: no checker 17,782; scalar equal weights 23,411 (+31.7 %); scalar odd weights 29,357 (+65.1 %); row+column 31,947 (+79.7 %).
 - **Untested.** `flow/sg13g2/` (the ORFS configuration for IHP SG13G2) and `.github/workflows/ci.yml` have never been run.
 - **Literature.** `docs/PRIOR_ART.md` lists every entry as not read in full. No novelty claim should be made until the papers are read and the check is repeated.
-- **Licence.** None chosen.
+- **Licence.** MIT (see `LICENSE`).
 
 ## Setup used
 

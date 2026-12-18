@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "sdc-int8-array: silent data corruption in an ABFT-protected INT8 matrix-multiply array"
+authors:
+  - family-names: Ramesh
+    given-names: Lohith
+type: software
+license: MIT
+repository-code: "https://github.com/Lohithr123/sdc-int8-array"
+date-released: 2026-12-18
+keywords:
+  - silent data corruption
+  - fault injection
+  - formal verification
+  - algorithm-based fault tolerance
+  - systolic array
+  - AI accelerator

@@ -1,57 +1,94 @@
 # sdc-int8-array
 
-An open, reproducible benchmark and a bounded formal study of **silent data corruption (SDC) in an
-ABFT-protected INT8 matrix-multiply array**.
+**Which hardware faults slip past the checksums that protect an AI chip's matrix multiplier, and which of those change the model's answer?**
 
-Research question: for an INT8 output-stationary systolic tile protected by algorithm-based fault tolerance
-(ABFT) checksums, which single faults provably escape detection, and which of those change a model's output?
+This repository is an open, reproducible study of **silent data corruption (SDC)** in an INT8 systolic array protected by
+algorithm-based fault tolerance (ABFT) checksums. It contains the chip design (RTL), a fault-injection harness that can flip
+any flip-flop at any cycle, bounded formal proofs with exact counter-examples, and a campaign that runs a quantised neural
+network on the design to measure which faults change its predictions.
 
-This is a scaffold with first results, not a finished paper. Read `docs/STATUS.md` for what has and has not been
-shown, and what limits every number below.
+> Status: research in progress. First results are in and a write-up is under way. See [`docs/STATUS.md`](docs/STATUS.md)
+> for exactly what has and has not been shown, and the limits of every number.
+
+## Why this matters
+
+Silent data corruption is a hardware fault that changes a result without crashing anything or raising an error.
+Large operators now report it routinely:
+
+- Meta has published on silent data corruption across its CPU fleet ([Dixit et al., 2021](https://arxiv.org/abs/2102.11245)) and
+  reports that in AI accelerators it now occurs at about one fault per thousand devices
+  ([Meta Engineering, 2025](https://engineering.fb.com/2025/07/22/data-infrastructure/how-meta-keeps-its-ai-hardware-reliable/)).
+- Google describes "mercurial cores", a few per several thousand machines ([Hochschild et al., HotOS 2021](https://research.google/pubs/pub50337/)).
+- During a 54-day Llama 3 pre-training snapshot, Meta attributed 6 unexpected job interruptions to silent data corruption
+  ([Llama 3 paper](https://arxiv.org/abs/2407.21783)).
+- Meta, Google, Microsoft, NVIDIA, AMD, Intel and Arm run a joint Open Compute Project workstream on the problem
+  ([OCP, 2024](https://www.opencompute.org/blog/computings-hidden-menace-the-ocp-takes-action-against-silent-data-corruption-sdc)).
+
+Most defences catch SDC after deployment (fleet testing, quarantining machines, comparing replicas). On-chip checksums can
+catch it earlier and more cheaply, but random fault-injection only *samples* faults: it cannot show that a fault is
+*always* caught, or say which escaping faults actually matter to the model. This project targets both questions at design time.
 
 ## What is here
 
 | Path | Contents |
 |---|---|
-| `rtl/` | `sdc_tile`: N x N output-stationary tile, signed DW-bit operands, wrapping AW-bit accumulators, a fault-injection hook at every register bit, three checker variants (none, light scalar, full row+column) |
-| `sdcbench/` | Independent cycle-accurate Python model, Verilator batch harness driver, fault-campaign runner, small INT8 MLP (scikit-learn digits) run tile by tile on the RTL |
+| `rtl/` | `sdc_tile`: N x N output-stationary tile, signed DW-bit operands, wrapping AW-bit accumulators, a fault-injection hook on every register bit, three checker variants (none, light scalar, full row+column) |
+| `sdcbench/` | Independent cycle-accurate Python model, Verilator batch-harness driver, fault-campaign runner, small INT8 MLP (scikit-learn digits) run tile by tile on the RTL |
 | `sim/harness.cpp` | Verilator batch harness |
-| `formal/` | yosys to SMT2 to bounded model checking (Bitwuzla), counterexample replay in model and RTL, exhaustive cross-check at tiny widths |
+| `formal/` | yosys to SMT2 to bounded model checking (Bitwuzla); every counter-example replayed in the model and the RTL; exhaustive cross-check at tiny widths |
 | `analysis/summarize.py` | Aggregation, Wilson and bootstrap intervals, summary tables |
-| `tests/` | pytest suite (layout, fault-free equivalence, RTL against model under faults, ABFT properties, network) |
-| `results/` | Raw campaign data, formal results (`results.jsonl`, `exhaustive.json`), summary CSVs |
-| `docs/` | `THREAT_MODEL.md`, `PRIOR_ART.md`, `PLAN.md`, `STATUS.md`, `figures/` |
-| `flow/sg13g2/` | Open-source ASIC flow configuration (untested stub) |
+| `tests/` | pytest suite: layout, fault-free equivalence, RTL against model under faults, ABFT properties, network |
+| `results/` | Raw campaign data, formal results, summary CSVs |
+| `docs/` | [`THREAT_MODEL.md`](docs/THREAT_MODEL.md), [`STATUS.md`](docs/STATUS.md), [`PLAN.md`](docs/PLAN.md), [`PRIOR_ART.md`](docs/PRIOR_ART.md), figures |
+| `flow/sg13g2/` | Open-source ASIC flow configuration for IHP SG13G2 (untested stub) |
 
 ## Quick start
+
+Linux, macOS, or WSL on Windows, with Python 3.11+, `make` and a C++ compiler.
 
 ```
 python3 -m venv venv && . venv/bin/activate
 pip install -r requirements.txt
-bash tools/make_shims.sh venv/shim        # yosys / smtbmc wrappers for the yowasp packages
+bash tools/make_shims.sh venv/shim        # yosys / smtbmc wrappers for the YoWASP packages
 export SDC_TOOLS=$PWD/venv/shim
-make test                                  # 44 tests; about 3 minutes on 2 cores, mostly building the Verilator models
+make test                                  # 44 tests; a few minutes, mostly building the Verilator models
 make formal-tiny crosscheck                # bounded proofs and the exhaustive check at tiny widths
-make campaigns                             # regenerates results/ (long on 2 cores; use campaigns-quick first)
+make campaigns                             # regenerates results/ (long; try make campaigns-quick first)
 ```
 
-`docs/STATUS.md` lists the exact tool versions used. Paths and options of `tools/make_shims.sh` should be
-checked against your install before relying on it.
+## Early observations
 
-## Headline observations (details, intervals and limits in `docs/STATUS.md`)
+Details, confidence intervals and limits are in [`docs/STATUS.md`](docs/STATUS.md).
 
-- A flip of an accumulator bit at the edge that ends the check cycle is always silent, whatever the checker.
-  One post-hoc check cannot cover it. This is the only residual path to a wrong top-1 label in the
-  application campaign with either checker.
-- The full row+column checker produced no silent corruption from accumulator, activation, weight or checker-state
-  faults inside the compute window, in every campaign and in the bounded proofs at tiny widths.
+- A flip of an accumulator bit at the edge that ends the check cycle is silent under every checker: a single
+  post-hoc check cannot cover it.
+- The full row+column checker produced no silent corruption from accumulator, activation, weight or checker-state faults inside the
+  compute window, in every campaign and in the bounded proofs at tiny widths.
 - The light scalar checker is blind to some activation and weight pipeline-register faults once N >= 3.
-  Silent cases are rare on random data and absent at N = 2.
-- Faults in the control logic (counter, done flag) give silent corruption or a hang under every checker. The
-  control logic here is not hardened.
-- Accumulator bit position matters for the model: in the unprotected run none of the 589 flips of bits 0-7 changed a label, while about a third of flips of bits 16 and up did.
+- Faults in the control logic (counter, done flag) give silent corruption or a hang under every checker; the sequencer here is not hardened.
+- In the unprotected network run, low accumulator bits were masked by the model while high bits often changed the predicted label.
 
-## Licence and attribution
+![Share of register bits with a silent case, by checker and fault window](docs/figures/fig_silent_sites.png)
 
-No licence file is included. The author must choose a licence before publishing.
-The repository contains no commit history; initialise it under your own identity.
+<p float="left">
+  <img src="docs/figures/fig_blindspot_sites.png" width="48%" alt="Scalar-check blind spots versus array size" />
+  <img src="docs/figures/fig_ai_bit_position.png" width="48%" alt="Faults that change a top-1 label, by accumulator bit" />
+</p>
+
+## Limits
+
+Bounded proofs hold only at small operand widths and array sizes; nothing is proven at 8-bit operands with 32-bit
+accumulators yet. One fault per run; buffers assumed ECC-protected; the network is a small MLP on the digits dataset.
+The prior-art review is not finished ([`docs/PRIOR_ART.md`](docs/PRIOR_ART.md)), so no novelty claim is made here.
+
+## Citing
+
+If you use this repository, please cite it using [`CITATION.cff`](CITATION.cff).
+
+## Licence
+
+MIT, see [`LICENSE`](LICENSE).
+
+## Contact
+
+Lohith Ramesh. Issues and pull requests are welcome; for collaboration, message me on LinkedIn.

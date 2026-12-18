@@ -22,7 +22,6 @@ Each lemma has a different tool (SAT at small width, exhaustive enumeration over
 ## Venues (check the calls; dates move)
 Realistic: reliability/test venues (VTS, IOLTS, DFT) or a verification-methodology venue (DVCon Europe) if framed as methodology; SELSE as a non-archival workshop.
 Stretch: a top-tier architecture or design-automation venue, which needs hardware evidence or a general theorem plus a senior co-author. Not a plan: main-track ISCA/MICRO/DAC.
-Suggested co-author route: a verification group with industry links (e.g. the Bristol Trustworthy Systems Lab). Contact them with the gate results, not before.
 
 ## Disclosure
 Venues (IEEE among them) require disclosure of AI tools used in preparing a paper; check the submission rules and disclose as required.
