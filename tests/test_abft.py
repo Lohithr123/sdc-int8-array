@@ -131,3 +131,20 @@ def test_stuck_activation_bit_cancels_radix_dw_but_not_wide_radix(wm, expect, ch
     o = classify(out[:, 0], out[:, 1], out[:, 3:].reshape(1, N, N), golden(cfg, A[0], W[0])[None])
     # CHK=3: the row-weighted check sees the row's error sum 512 - 2 != 0
     assert o[0] == (DETECTED if chk == 3 else expect), (chk, wm, o)
+
+
+@pytest.mark.parametrize("chk,wm", [(0, 0), (1, 0), (2, 0), (3, 4)])
+def test_control_faults_escape_without_hardening(chk, wm, sim_for):
+    """Baseline for the next test: without HC some control faults are silent or hang (chk=0: no checker at all)."""
+    cfg = Cfg(4, 4, 8, 32, chk, wm)
+    _, o = sweep(sim_for(cfg), cfg, "CTL", (MODE_FLIP, MODE_SA0, MODE_SA1), tuple(range(cfg.T + 1)), n_data=20)
+    assert ((o == SDC) | (o == HANG)).any()
+
+
+@pytest.mark.parametrize("chk,wm", [(0, 0), (1, 0), (2, 0), (3, 4)])
+def test_hardened_sequencer_turns_every_control_fault_into_an_alarm(chk, wm, sim_for):
+    """HC=1: every single flip (any cycle up to and including the check cycle) or stuck bit in either sequencer copy
+    or in the error flag ends in BENIGN, DETECTED or FALSE_ALARM: never silent corruption, never a hang."""
+    cfg = Cfg(4, 4, 8, 32, chk, wm, 1)
+    _, o = sweep(sim_for(cfg), cfg, "CTL", (MODE_FLIP, MODE_SA0, MODE_SA1), tuple(range(cfg.T + 1)), n_data=20)
+    assert not (o == SDC).any() and not (o == HANG).any()

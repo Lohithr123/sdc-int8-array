@@ -14,7 +14,7 @@
 `default_nettype none
 module sdc_errform_fv #(
     parameter N = 4, parameter K = 4, parameter DW = 8, parameter AW = 32,
-    parameter CHK = 1, parameter WM = 3,
+    parameter CHK = 1, parameter WM = 3, parameter HC = 0,
     parameter MODE = 0,          // 0 flip at the edge ending cycle fcyc, 1 stuck-at-0, 2 stuck-at-1
     parameter CTRL = 0           // 1: a deliberately wrong expectation (flips land one operand later) - must fail
 ) (
@@ -93,7 +93,7 @@ module sdc_errform_fv #(
 
     wire busy_o, done_o, alarm_o;
     wire [N*N*AW-1:0] c_flat;
-    sdc_tile #(.N(N), .K(K), .DW(DW), .AW(AW), .CHK(CHK), .WM(WM), .FI(1)) dut (
+    sdc_tile #(.N(N), .K(K), .DW(DW), .AW(AW), .CHK(CHK), .WM(WM), .HC(HC), .FI(1)) dut (
         .clk(clk), .rst_n(rst_n), .start(start), .a_flat(a_flat), .w_flat(w_flat),
         .busy_o(busy_o), .done_o(done_o), .alarm_o(alarm_o), .c_flat(c_flat),
         .fi_en(fi_en), .fi_mode(MODE[1:0]), .fi_idx(fidx));

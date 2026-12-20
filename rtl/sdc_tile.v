@@ -25,6 +25,9 @@
 // FI  = 0  strip them (synthesis)
 // OPT = 1  checker arithmetic at the widths its values need (default; same values as OPT = 0)
 // OPT = 0  the week-2 reference: checker operand sums and products at full checker width
+// HC  = 1  hardened sequencer: a second, independent copy of {cnt, busy, done} is compared with the first
+//          every cycle; any difference sets a sticky flag and forces done_o and alarm_o high at once
+//          (fail-stop), so a control fault ends the run with an alarm instead of a silent or hung result.
 //
 // Timeline (cycle c counted from the first cycle after the start edge):
 //   c = 0 .. T-1   compute      (T = K + 2N - 2)
@@ -46,7 +49,8 @@ module sdc_tile #(
     parameter CHK = 2,
     parameter WM  = 0,
     parameter FI  = 1,
-    parameter OPT = 1
+    parameter OPT = 1,
+    parameter HC  = 0
 ) (
     input  wire                clk,
     input  wire                rst_n,
@@ -108,6 +112,8 @@ module sdc_tile #(
     reg [N*N*DW-1:0] a_r, w_r;
     reg [CW-1:0]     cnt;
     reg              busy, done;
+    reg [CW-1:0]     cnt2;               // HC=1: second copy of the sequencer
+    reg              busy2, done2, cerr;
     reg [CKW-1:0]    p_acc;              // CHK=1 scalar predictor; CHK=3 column-weighted predictor (CKW bits)
     reg [CKW-1:0]    p2_acc;             // CHK=3 row-weighted predictor
     reg [N*AW-1:0]   pr_acc, pc_acc;     // CHK=2 row / column predictors
@@ -354,10 +360,26 @@ module sdc_tile #(
     wire          busy_d  = start_ok ? 1'b1 : in_chk ? 1'b0 : busy;
     wire          done_d  = start_ok ? 1'b0 : in_chk ? 1'b1 : done;
     wire          alarm_d = start_ok ? 1'b0 : in_chk ? mismatch : alarm_r;
-    wire [SZ_CTL-1:0] ctl_d = {done_d, busy_d, cnt_d};
+    // second sequencer copy: the same equations on its own state only
+    wire          start2  = start && !busy2;
+    wire          in_chk2 = busy2 && (cnt2 == T);
+    wire [CW-1:0] cnt2_d  = start2 ? {CW{1'b0}} : busy2 ? (cnt2 + 1'b1) : cnt2;
+    wire          busy2_d = start2 ? 1'b1 : in_chk2 ? 1'b0 : busy2;
+    wire          done2_d = start2 ? 1'b0 : in_chk2 ? 1'b1 : done2;
+    wire          cmis    = (HC != 0) && ({done, busy, cnt} != {done2, busy2, cnt2});
+    wire          cbad    = (HC != 0) && (cmis || cerr);
+    wire          cerr_d  = start_ok ? 1'b0 : cbad;
+    wire [SZ_CTL1-1:0] ctl1_d = {done_d, busy_d, cnt_d};
+    wire [SZ_CTL-1:0] ctl_d;
+    generate if (HC != 0) begin : g_hc
+        assign ctl_d = {cerr_d, done2_d, busy2_d, cnt2_d, ctl1_d};
+    end else begin : g_nohc
+        assign ctl_d = ctl1_d;
+    end endgenerate
 
     // ---------------- registers, with the single-fault hook on every next-state ----------------
     wire [SZ_CTL-1:0] ctl_f = `FAPPLY(ctl_d, fsel[OFF_CTL +: SZ_CTL]);
+    wire [2*SZ_CTL1:0] ctl_fx = ctl_f;    // zero-extended so the HC=1 slices below also elaborate when HC=0
     always @(posedge clk) begin
         if (!rst_n) begin
             a_buf <= {N*K*DW{1'b0}};
@@ -368,6 +390,10 @@ module sdc_tile #(
             cnt <= {CW{1'b0}};
             busy <= 1'b0;
             done <= 1'b0;
+            cnt2 <= {CW{1'b0}};
+            busy2 <= 1'b0;
+            done2 <= 1'b0;
+            cerr <= 1'b0;
             p_acc <= {CKW{1'b0}};
             p2_acc <= {CKW{1'b0}};
             pr_acc <= {N*AW{1'b0}};
@@ -384,6 +410,12 @@ module sdc_tile #(
             cnt  <= ctl_f[CW-1:0];
             busy <= ctl_f[CW];
             done <= ctl_f[CW+1];
+            if (HC != 0) begin
+                cnt2  <= ctl_fx[SZ_CTL1 +: CW];
+                busy2 <= ctl_fx[SZ_CTL1 + CW];
+                done2 <= ctl_fx[SZ_CTL1 + CW + 1];
+                cerr  <= ctl_fx[2*SZ_CTL1];
+            end
             if (CHK == 1) begin
                 p_acc   <= `FAPPLY(p_d, fselp[OFF_CHK +: CKW]);
                 alarm_r <= `FAPPLY(alarm_d, fselp[OFF_CHK + CKW]);
@@ -402,8 +434,8 @@ module sdc_tile #(
     end
 
     assign busy_o  = busy;
-    assign done_o  = done;
-    assign alarm_o = (CHK == 0) ? 1'b0 : alarm_r;
+    assign done_o  = done | cbad;
+    assign alarm_o = ((CHK == 0) ? 1'b0 : alarm_r) | cbad;
     assign c_flat  = acc;
 `undef FAPPLY
 endmodule

@@ -68,7 +68,9 @@ def tile_campaigns(quick: bool):
             Cfg(4, 4, 8, 32, 1, 2), Cfg(4, 4, 8, 32, 1, 3), Cfg(4, 4, 8, 32, 1, 4),
             Cfg(3, 4, 8, 32, 1, 3), Cfg(3, 4, 8, 32, 1, 4), Cfg(8, 4, 8, 32, 1, 3), Cfg(8, 4, 8, 32, 1, 4),
             # week 5: dual radix scalar check
-            Cfg(4, 4, 8, 32, 3, 3), Cfg(4, 4, 8, 32, 3, 4)]
+            Cfg(4, 4, 8, 32, 3, 3), Cfg(4, 4, 8, 32, 3, 4),
+            # week 6: hardened sequencer
+            Cfg(4, 4, 8, 32, 1, 0, 1), Cfg(4, 4, 8, 32, 3, 4, 1), Cfg(4, 4, 8, 32, 2, 0, 1)]
     nd = {"uniform": 40 if quick else 400, "real": 40 if quick else 400}
     (OUT / "campaign").mkdir(parents=True, exist_ok=True)
     info = {}
@@ -100,7 +102,7 @@ def tile_campaigns(quick: bool):
             plan = Plan(cfg)
             r = run_plan(sim, plan, A, W)
             np.savez_compressed(f, grid=r["grid"], outcomes=r["outcomes"], A=A, W=W,
-                                cfg=np.array([cfg.N, cfg.K, cfg.DW, cfg.AW, cfg.CHK, cfg.WM]),
+                                cfg=np.array([cfg.N, cfg.K, cfg.DW, cfg.AW, cfg.CHK, cfg.WM, cfg.HC]),
                                 site_class=np.array([cfg.decode(int(s))[0] for s in range(cfg.nsites)]),
                                 site_reg=np.array([cfg.decode(int(s))[1] for s in range(cfg.nsites)]),
                                 site_bit=np.array([cfg.decode(int(s))[2] for s in range(cfg.nsites)]))

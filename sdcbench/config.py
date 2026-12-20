@@ -25,6 +25,7 @@ class Cfg:
     AW: int = 32        # accumulator width (signed, wrapping)
     CHK: int = 2        # 0 none, 1 light scalar ABFT, 2 full row+column ABFT, 3 dual radix scalar (two one-directional checks)
     WM: int = 0         # checksum weights: 0 ones, 1 odd 2i+1, 2 powers of two 2^i, 3 radix 2^(DW*i), 4 radix 2^((DW+clog2 K)i)
+    HC: int = 0         # 1: hardened sequencer (duplicated control state, compared every cycle, fail-stop)
 
     def __post_init__(self):
         if self.AW < 2 * self.DW:
@@ -81,7 +82,7 @@ class Cfg:
     def sizes(self) -> dict:
         n, dw, aw = self.N, self.DW, self.AW
         chk = {0: 0, 1: self.CKW + 1, 2: 2 * n * aw + 1, 3: 2 * self.CKW + 1}[self.CHK]
-        return {"ACC": n * n * aw, "ACT": n * n * dw, "WGT": n * n * dw, "CTL": self.CW + 2, "CHK": chk}
+        return {"ACC": n * n * aw, "ACT": n * n * dw, "WGT": n * n * dw, "CTL": (2 * (self.CW + 2) + 1) if self.HC else self.CW + 2, "CHK": chk}
 
     @property
     def offsets(self) -> dict:
@@ -99,7 +100,7 @@ class Cfg:
         return 1 if self.WM == 0 else 2 * x + 1
 
     def tag(self) -> str:
-        return f"N{self.N}_K{self.K}_DW{self.DW}_AW{self.AW}_CHK{self.CHK}_WM{self.WM}"
+        return f"N{self.N}_K{self.K}_DW{self.DW}_AW{self.AW}_CHK{self.CHK}_WM{self.WM}" + ("_HC" if self.HC else "")
 
     def decode(self, idx: int) -> tuple[str, str, int]:
         """site index -> (class, register name incl. element, bit)."""
@@ -123,7 +124,12 @@ class Cfg:
         if c == "CTL":
             if r < self.CW:
                 return c, "cnt", r
-            return c, ("busy" if r == self.CW else "done"), 0
+            if r < self.CW + 2:
+                return c, ("busy" if r == self.CW else "done"), 0
+            r2 = r - (self.CW + 2)
+            if r2 < self.CW:
+                return c, "cnt2", r2
+            return c, {self.CW: "busy2", self.CW + 1: "done2"}.get(r2, "cerr"), 0
         # CHK
         if self.CHK == 1:
             return (c, "p_acc", r) if r < self.CKW else (c, "alarm_r", 0)

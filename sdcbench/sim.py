@@ -45,7 +45,7 @@ class Sim:
         cmd = [_verilator(), "--cc", "--exe", "--build", "-j", "2", "-O3", "--x-assign", "fast", "--x-initial", "fast",
                "-Wno-fatal", "-Wno-WIDTHEXPAND", "-Wno-WIDTHTRUNC", "--top-module", "sdc_tile",
                f"-I{ROOT / 'rtl'}", f"-GN={c.N}", f"-GK={c.K}", f"-GDW={c.DW}", f"-GAW={c.AW}",
-               f"-GCHK={c.CHK}", f"-GWM={c.WM}", "-GFI=1", "--Mdir", str(self.dir), "-o", "sdc_sim",
+               f"-GCHK={c.CHK}", f"-GWM={c.WM}", f"-GHC={c.HC}", "-GFI=1", "--Mdir", str(self.dir), "-o", "sdc_sim",
                "-CFLAGS", cflags, str(ROOT / "rtl" / "sdc_tile.v"), str(ROOT / "sim" / "harness.cpp")]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0 or not self.exe.exists():

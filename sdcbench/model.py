@@ -49,6 +49,7 @@ class Tile:
         self.pr = [0] * n
         self.pc = [0] * n
         self.alarm_r = 0
+        self.cnt2 = self.busy2 = self.done2 = self.cerr = 0
 
     # ---------------- combinational helpers ----------------
     def _sums(self):
@@ -77,6 +78,22 @@ class Tile:
         rs = [sum(c.weight(j) * sx(acc[i][j], c.AW) for j in range(c.N)) & m for i in range(c.N)]
         cs = [sum(c.weight(i) * sx(acc[i][j], c.AW) for i in range(c.N)) & m for j in range(c.N)]
         return int(rs != self.pr or cs != self.pc)
+
+    # ---------------- outputs (as the RTL drives them) ----------------
+    @property
+    def cbad(self) -> int:
+        if not self.c.HC:
+            return 0
+        mis = (self.cnt, self.busy, self.done) != (self.cnt2, self.busy2, self.done2)
+        return int(mis or self.cerr)
+
+    @property
+    def done_o(self) -> int:
+        return int(self.done or self.cbad)
+
+    @property
+    def alarm_o(self) -> int:
+        return int((self.alarm_r if self.c.CHK else 0) or self.cbad)
 
     # ---------------- one clock edge ----------------
     def step(self, start: int, a_flat=None, w_flat=None, fi_en=0, fi_mode=0, fi_idx=0):
@@ -150,6 +167,13 @@ class Tile:
         busy_d = 1 if start_ok else (0 if in_chk else self.busy)
         done_d = 0 if start_ok else (1 if in_chk else self.done)
         alarm_d = 0 if start_ok else (self._mismatch() if in_chk else self.alarm_r)
+        # second sequencer copy (HC=1), on its own state only
+        start2 = bool(start) and not self.busy2
+        in_chk2 = bool(self.busy2) and self.cnt2 == T
+        cnt2_d = 0 if start2 else ((self.cnt2 + 1) & ((1 << c.CW) - 1) if self.busy2 else self.cnt2)
+        busy2_d = 1 if start2 else (0 if in_chk2 else self.busy2)
+        done2_d = 0 if start2 else (1 if in_chk2 else self.done2)
+        cerr_d = 0 if start_ok else self.cbad
 
         # ---- single fault on the next-state of exactly one register bit ----
         nxt = {"acc": acc_d, "a_r": a_d, "w_r": w_d, "cnt": cnt_d, "busy": busy_d, "done": done_d,
@@ -171,6 +195,14 @@ class Tile:
                     i, j = int(reg[4]), int(reg[7]); w_d[i][j] = apply(w_d[i][j])
                 elif reg == "cnt":
                     cnt_d = apply(cnt_d)
+                elif reg == "cnt2":
+                    cnt2_d = apply(cnt2_d)
+                elif reg == "busy2":
+                    busy2_d = apply(busy2_d)
+                elif reg == "done2":
+                    done2_d = apply(done2_d)
+                elif reg == "cerr":
+                    cerr_d = apply(cerr_d)
                 elif reg == "busy":
                     busy_d = apply(busy_d)
                 elif reg == "done":
@@ -192,6 +224,9 @@ class Tile:
             self.w_buf = [list(r) for r in w_flat]
         self.acc, self.a_r, self.w_r = acc_d, a_d, w_d
         self.cnt, self.busy, self.done = cnt_d & ((1 << c.CW) - 1), busy_d & 1, done_d & 1
+        if c.HC:
+            self.cnt2, self.busy2, self.done2 = cnt2_d & ((1 << c.CW) - 1), busy2_d & 1, done2_d & 1
+            self.cerr = cerr_d & 1
         self.p_acc, self.p2, self.pr, self.pc = p_d, p2_d, pr_d, pc_d
         self.alarm_r = alarm_r_ = alarm_d & 1
         del alarm_r_
@@ -210,10 +245,9 @@ def run_tile(cfg: Cfg, A, W, mode: int = MODE_NONE, idx: int = 0, cycle: int = 0
     t.step(start=1, a_flat=A, w_flat=W)   # start edge
     c = 0
     while True:
-        if t.done:
+        if t.done_o:
             C = [[sx(t.acc[i][j], cfg.AW) for j in range(cfg.N)] for i in range(cfg.N)]
-            alarm = t.alarm_r if cfg.CHK else 0
-            return 1, alarm, C, c
+            return 1, t.alarm_o, C, c
         if c >= cfg.WD:
             return 0, 0, None, -1
         fen = 0

@@ -7,13 +7,14 @@ are under `results/`. Nothing has been reviewed by anyone outside the repository
 
 | Item | Result |
 |---|---|
-| Unit and property tests (`make test`) | 89 passed (44 from week 1, 26 for the weighted checkers, 19 for the dual radix checker), 216 s on 2 cores |
+| Unit and property tests (`make test`) | 107 passed (44 from week 1, 26 weighted checkers, 19 dual radix checker, 18 hardened sequencer), 321 s on 2 cores |
 | Python model against Verilator RTL, random faults | 17,500 faults over 7 configurations, 0 mismatches |
 | Tile campaign (week 1) | 16 result files, 384,964 fault points, 69,515,200 simulations (`results/manifest.json`) |
 | Application campaign | 4,000 transient flips and 400 permanent stuck-ats for each of three checker variants, on a 64-32-10 INT8 MLP (digits, 360 test images) |
 | Bounded formal runs (`results/formal/results.jsonl`, an append-only log: the last entry per job counts; five early liveness jobs logged ERROR before a fix and were rerun) | 195 distinct jobs: N=2: 91 PASS, 29 FAIL; N=3: 45 PASS, 24 FAIL, 6 TIMEOUT |
 | Exhaustive cross-check, N=2, K=2, DW=2, AW=4 (all 2^16 operand pairs) | 120 cells compared with the formal verdicts: 91 PASS and 29 FAIL, 0 disagreements |
 | Counterexample replay | 45 safety FAILs replayed as SDC in both the Python model and the RTL; 8 FAIL entries carry no replay record |
+| Week 6: hardened sequencer (`HC=1`, `docs/HARDENED_CONTROL.md`) | Formal: 30 of 30 control-fault jobs PASS with `HC=1` at N = 2, 3, 4; 6 of 10 FAIL without it (`results/formal/hctl.jsonl`). Campaign at N=4: 0 silent and 0 hangs in 405,600 control-fault simulations with `HC=1`, against 24,047 silent and 86,400 hangs in 187,200 without; 6 files, 28,683,200 simulations |
 | Week 5: dual radix check (`CHK=3`) | Radix lemma for the dual check: 1,040 of 1,040 proved, 144 of 144 controls at N >= 4 found a joint cancellation (`results/formal/lemma_radix_dual.jsonl`). Tile campaign: 4 files at N=4, 18,574,400 simulations |
 | Week 3: full-width proof (`docs/FORMAL_PROOF.md`) | Error-form lemma at N=4, K=4, DW=8, AW=32: 96 of 96 register-level queries proved (`results/formal/errform.jsonl`). Radix lemma at DW=8, AW=32, N up to 8, K up to 16: 1,040 of 1,040 proved, 216 of 216 controls found the expected cancellation (`results/formal/lemma_radix.jsonl`) |
 | Week 2: weighted scalar checkers (`docs/WEIGHTED_CHECKER.md`) | Formal `results/formal/weighted.jsonl`, 75 jobs at (3,2,2,5): 36 PASS, 22 FAIL, 17 TIMEOUT; all 19 safety FAILs replayed. Tile campaign: 14 more files at N=3, 4 and 8, 62,486,400 simulations; the run times of 10 of them were lost when the machine restarted (`results/manifest.json` has `null`) |

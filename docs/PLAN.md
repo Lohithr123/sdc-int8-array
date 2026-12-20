@@ -16,6 +16,7 @@ Goal: a paper whose contribution is (1) a machine-checked classification of the 
    - the application-level measurement shows a clear, explainable structure (e.g. SDC-to-top-1 propagation depends strongly on accumulator bit position and on layer), on a real quantised model rather than the digits MLP.
 4. Week 4 (done): sized checker arithmetic (`OPT=1`); the radix checker is no cheaper than full row+column (`docs/WEIGHTED_CHECKER.md`).
    Week 5 (done): two one-directional radix scalars (`CHK=3`): proved, but no cheaper than row+column within noise.
+   Week 6 (done): hardened sequencer (`HC=1`): no silent or hung result from control faults (`docs/HARDENED_CONTROL.md`).
 5. Weeks 4-8: scale the model (a small CNN / transformer block with real INT8 PTQ), larger arrays, hardened sequencer variant (the control-logic holes), area/timing on SG13G2 (flow stub is untested).
 6. Weeks 8-12: write, internal review, re-run the literature check.
 

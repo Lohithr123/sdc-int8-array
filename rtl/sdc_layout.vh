@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 // sdc_layout.vh - layout of the fault-injectable state of sdc_tile.
 //
-// Included INSIDE a module body, after the parameters N, K, DW, AW, CHK, WM exist.
+// Included INSIDE a module body, after the parameters N, K, DW, AW, CHK, WM, HC exist.
 // Shared by the design and by the formal wrapper, so both number fault sites
 // identically. The Python twin (sdcbench/model.py) re-derives the same layout
 // independently, and tests/test_layout.py checks the two against each other.
@@ -10,7 +10,8 @@
 //   ACC  acc[i][j]      N*N*AW bits   partial-sum accumulators (datapath)
 //   ACT  a_r[i][j]      N*N*DW bits   activation pipeline registers
 //   WGT  w_r[i][j]      N*N*DW bits   weight pipeline registers
-//   CTL  {done,busy,cnt} CW+2 bits    sequencer
+//   CTL  {done,busy,cnt} CW+2 bits    sequencer; HC=1 adds a second copy {done2,busy2,cnt2} and the sticky
+//                                     control-error flag cerr: 2*(CW+2)+1 bits
 //   CHK  checker predictor registers + alarm flag (CHK=3: p_acc, then p2_acc, then alarm)
 //
 // The input buffers a_buf / w_buf are NOT fault sites: they are assumed to sit
@@ -22,7 +23,8 @@ localparam NPE    = N*N;
 localparam SZ_ACC = NPE*AW;
 localparam SZ_ACT = NPE*DW;
 localparam SZ_WGT = NPE*DW;
-localparam SZ_CTL = CW + 2;               // cnt[CW-1:0], busy, done
+localparam SZ_CTL1 = CW + 2;              // cnt[CW-1:0], busy, done
+localparam SZ_CTL = (HC != 0) ? 2*SZ_CTL1 + 1 : SZ_CTL1;   // HC=1: then cnt2, busy2, done2, cerr
 // scalar-checker weights 2^(RB*i) for WM >= 2 and the headroom they need (CKX bits)
 //   WM 2: RB = 1             powers of two
 //   WM 3: RB = DW            radix above one operand: no single-cycle operand error can cancel
