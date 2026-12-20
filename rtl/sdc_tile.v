@@ -25,6 +25,9 @@
 // FI  = 0  strip them (synthesis)
 // OPT = 1  checker arithmetic at the widths its values need (default; same values as OPT = 0)
 // OPT = 0  the week-2 reference: checker operand sums and products at full checker width
+// RC  = 1  read-out check: once done, the checker comparison (already computed every cycle) is also applied
+//          combinationally to alarm_o, so the alarm reflects the accumulators as they are read, not only as they
+//          were in the check cycle. Closes the post-check accumulator escape; no new state.
 // HC  = 1  hardened sequencer: a second, independent copy of {cnt, busy, done} is compared with the first
 //          every cycle; any difference sets a sticky flag and forces done_o and alarm_o high at once
 //          (fail-stop), so a control fault ends the run with an alarm instead of a silent or hung result.
@@ -50,7 +53,8 @@ module sdc_tile #(
     parameter WM  = 0,
     parameter FI  = 1,
     parameter OPT = 1,
-    parameter HC  = 0
+    parameter HC  = 0,
+    parameter RC  = 0
 ) (
     input  wire                clk,
     input  wire                rst_n,
@@ -435,7 +439,8 @@ module sdc_tile #(
 
     assign busy_o  = busy;
     assign done_o  = done | cbad;
-    assign alarm_o = ((CHK == 0) ? 1'b0 : alarm_r) | cbad;
+    wire rc_alarm  = (RC != 0) && (CHK != 0) && done && mismatch;
+    assign alarm_o = ((CHK == 0) ? 1'b0 : alarm_r) | rc_alarm | cbad;
     assign c_flat  = acc;
 `undef FAPPLY
 endmodule

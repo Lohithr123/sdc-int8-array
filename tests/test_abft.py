@@ -148,3 +148,23 @@ def test_hardened_sequencer_turns_every_control_fault_into_an_alarm(chk, wm, sim
     cfg = Cfg(4, 4, 8, 32, chk, wm, 1)
     _, o = sweep(sim_for(cfg), cfg, "CTL", (MODE_FLIP, MODE_SA0, MODE_SA1), tuple(range(cfg.T + 1)), n_data=20)
     assert not (o == SDC).any() and not (o == HANG).any()
+
+
+@pytest.mark.parametrize("chk,wm", [(1, 0), (2, 0), (3, 4)])
+def test_readout_check_catches_accumulator_flips_after_the_check(chk, wm, sim_for):
+    """RC=1: the post-check accumulator flip that every checker misses (test_accumulator_flip_after_the_check_is_silent)
+    is detected, because the comparison also drives the alarm while the result is read."""
+    cfg = Cfg(4, 4, 8, 32, chk, wm, 0, 1)
+    _, o = sweep(sim_for(cfg), cfg, "ACC", (MODE_FLIP,), (cfg.T,))
+    assert (o == DETECTED).all()
+
+
+@pytest.mark.parametrize("chk,wm", [(3, 4), (2, 0)])
+def test_full_design_has_no_silent_or_hung_outcome_for_any_single_register_fault(chk, wm, sim_for):
+    """Dual radix (WM=4) or row+column checker, hardened sequencer, read-out check: every single flip (at any cycle up to
+    and including the check cycle) or stuck bit, in every register class, is benign, detected or a false alarm."""
+    cfg = Cfg(4, 4, 8, 32, chk, wm, 1, 1)
+    sim = sim_for(cfg)
+    for cls in ("ACC", "ACT", "WGT", "CTL", "CHK"):
+        _, o = sweep(sim, cfg, cls, (MODE_FLIP, MODE_SA0, MODE_SA1), tuple(range(cfg.T + 1)), n_data=20)
+        assert not (o == SDC).any() and not (o == HANG).any(), cls

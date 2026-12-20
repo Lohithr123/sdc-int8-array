@@ -18,7 +18,7 @@
 `default_nettype none
 module sdc_tile_fv #(
     parameter N = 2, parameter K = 2, parameter DW = 4, parameter AW = 8,
-    parameter CHK = 1, parameter WM = 0, parameter HC = 0,
+    parameter CHK = 1, parameter WM = 0, parameter HC = 0, parameter RC = 0,
     parameter CLS = 5, parameter MODE = 0, parameter FWIN = 0, parameter PROP = 0
 ) (
     input wire clk
@@ -72,7 +72,7 @@ module sdc_tile_fv #(
     // ---- design under verification ----
     wire busy_o, done_o, alarm_o;
     wire [N*N*AW-1:0] c_flat;
-    sdc_tile #(.N(N), .K(K), .DW(DW), .AW(AW), .CHK(CHK), .WM(WM), .HC(HC), .FI(1)) dut (
+    sdc_tile #(.N(N), .K(K), .DW(DW), .AW(AW), .CHK(CHK), .WM(WM), .HC(HC), .RC(RC), .FI(1)) dut (
         .clk(clk), .rst_n(rst_n), .start(start), .a_flat(a_flat), .w_flat(w_flat),
         .busy_o(busy_o), .done_o(done_o), .alarm_o(alarm_o), .c_flat(c_flat),
         .fi_en(fi_en), .fi_mode(MODE[1:0]), .fi_idx(fidx));

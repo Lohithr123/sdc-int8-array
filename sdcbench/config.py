@@ -26,6 +26,7 @@ class Cfg:
     CHK: int = 2        # 0 none, 1 light scalar ABFT, 2 full row+column ABFT, 3 dual radix scalar (two one-directional checks)
     WM: int = 0         # checksum weights: 0 ones, 1 odd 2i+1, 2 powers of two 2^i, 3 radix 2^(DW*i), 4 radix 2^((DW+clog2 K)i)
     HC: int = 0         # 1: hardened sequencer (duplicated control state, compared every cycle, fail-stop)
+    RC: int = 0         # 1: read-out check (the checker comparison also drives alarm_o once done)
 
     def __post_init__(self):
         if self.AW < 2 * self.DW:
@@ -100,7 +101,7 @@ class Cfg:
         return 1 if self.WM == 0 else 2 * x + 1
 
     def tag(self) -> str:
-        return f"N{self.N}_K{self.K}_DW{self.DW}_AW{self.AW}_CHK{self.CHK}_WM{self.WM}" + ("_HC" if self.HC else "")
+        return f"N{self.N}_K{self.K}_DW{self.DW}_AW{self.AW}_CHK{self.CHK}_WM{self.WM}" + ("_HC" if self.HC else "") + ("_RC" if self.RC else "")
 
     def decode(self, idx: int) -> tuple[str, str, int]:
         """site index -> (class, register name incl. element, bit)."""

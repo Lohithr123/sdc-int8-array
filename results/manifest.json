@@ -72,6 +72,18 @@
      "seconds": 13.2,
      "sims": 4024800
     },
+    "N4_K4_DW8_AW32_CHK1_WM0_HC_RC_real": {
+     "n_data": 400,
+     "n_fault_points": 10582,
+     "seconds": 41.3,
+     "sims": 4232800
+    },
+    "N4_K4_DW8_AW32_CHK1_WM0_HC_RC_uniform": {
+     "n_data": 400,
+     "n_fault_points": 10582,
+     "seconds": 22.7,
+     "sims": 4232800
+    },
     "N4_K4_DW8_AW32_CHK1_WM0_HC_real": {
      "n_data": 400,
      "n_fault_points": 10582,
@@ -144,6 +156,18 @@
      "seconds": null,
      "sims": 4508400
     },
+    "N4_K4_DW8_AW32_CHK2_WM0_HC_RC_real": {
+     "n_data": 400,
+     "n_fault_points": 13494,
+     "seconds": 44.0,
+     "sims": 5397600
+    },
+    "N4_K4_DW8_AW32_CHK2_WM0_HC_RC_uniform": {
+     "n_data": 400,
+     "n_fault_points": 13494,
+     "seconds": 23.8,
+     "sims": 5397600
+    },
     "N4_K4_DW8_AW32_CHK2_WM0_HC_real": {
      "n_data": 400,
      "n_fault_points": 13494,
@@ -179,6 +203,18 @@
      "n_fault_points": 11531,
      "seconds": 13.9,
      "sims": 4612400
+    },
+    "N4_K4_DW8_AW32_CHK3_WM4_HC_RC_real": {
+     "n_data": 400,
+     "n_fault_points": 11778,
+     "seconds": 39.3,
+     "sims": 4711200
+    },
+    "N4_K4_DW8_AW32_CHK3_WM4_HC_RC_uniform": {
+     "n_data": 400,
+     "n_fault_points": 11778,
+     "seconds": 18.5,
+     "sims": 4711200
     },
     "N4_K4_DW8_AW32_CHK3_WM4_HC_real": {
      "n_data": 400,

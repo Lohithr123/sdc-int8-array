@@ -93,7 +93,8 @@ class Tile:
 
     @property
     def alarm_o(self) -> int:
-        return int((self.alarm_r if self.c.CHK else 0) or self.cbad)
+        rc = bool(self.c.RC and self.c.CHK and self.done and self._mismatch())
+        return int((self.alarm_r if self.c.CHK else 0) or rc or self.cbad)
 
     # ---------------- one clock edge ----------------
     def step(self, start: int, a_flat=None, w_flat=None, fi_en=0, fi_mode=0, fi_idx=0):

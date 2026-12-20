@@ -46,6 +46,7 @@ def tile_table() -> pd.DataFrame:
         cv = [int(v) for v in z["cfg"]]
         N, K, DW, AW, CHK, WM = cv[:6]
         HC = cv[6] if len(cv) > 6 else 0
+        RC = cv[7] if len(cv) > 7 else 0
         T = K + 2 * N - 2
         grid, out, cls = z["grid"], z["outcomes"], z["site_class"]
         dist = Path(f).stem.rsplit("_", 1)[1]
@@ -63,7 +64,7 @@ def tile_table() -> pd.DataFrame:
                 sites = np.unique(grid[sel, 1])
                 any_sdc = ((out[:, sel] == SDC).any(axis=0))
                 sdc_sites = len(np.unique(grid[sel][any_sdc, 1]))
-                row = dict(N=N, K=K, DW=DW, AW=AW, CHK=CHK, WM=WM, HC=HC, data=dist, window=wname, cls=c,
+                row = dict(N=N, K=K, DW=DW, AW=AW, CHK=CHK, WM=WM, HC=HC, RC=RC, data=dist, window=wname, cls=c,
                            n_data=out.shape[0], n_points=int(sel.sum()), sims=int(o.size),
                            sdc_rate=rate.mean(), sdc_lo=lo, sdc_hi=hi, sites=len(sites), sites_with_sdc=sdc_sites)
                 for i, nm in enumerate(OUTCOMES):

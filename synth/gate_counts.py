@@ -21,9 +21,10 @@ OPTS = (int(sys.argv[5]),) if len(sys.argv) >= 6 else (1, 0)
 PAIRS = [tuple(int(v) for v in p.split(":")) for p in sys.argv[6].split(",")] if len(sys.argv) >= 7 else \
     [(0, 0), (1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (2, 0)]
 HC = int(sys.argv[7]) if len(sys.argv) >= 8 else 0      # 1: hardened sequencer
+RC = int(sys.argv[8]) if len(sys.argv) >= 9 else 0      # 1: read-out check
 rows = []
 for opt, chk, wm in [(o, c, w) for o in OPTS for c, w in PAIRS]:
-    script = (f"read_verilog -I. sdc_tile.v\nchparam -set N {N} -set K {K} -set DW {DW} -set AW {AW} -set CHK {chk} -set WM {wm} -set FI 0 -set OPT {opt} -set HC {HC} sdc_tile\n"
+    script = (f"read_verilog -I. sdc_tile.v\nchparam -set N {N} -set K {K} -set DW {DW} -set AW {AW} -set CHK {chk} -set WM {wm} -set FI 0 -set OPT {opt} -set HC {HC} -set RC {RC} sdc_tile\n"
               f"synth -top sdc_tile -flatten\ntee -o stat_{chk}{wm}.txt stat\n")
     (work / "s.ys").write_text(script)
     r = subprocess.run([ys, "-q", "s.ys"], cwd=work, capture_output=True, text=True, env=env)
@@ -34,7 +35,7 @@ for opt, chk, wm in [(o, c, w) for o in OPTS for c, w in PAIRS]:
     m = re.search(r"Number of cells:\s+(\d+)|(\d+)\s+cells", txt)
     n = next(int(g) for g in m.groups() if g)
     rows.append((opt, chk, wm, n))
-print(f"N={N} K={K} DW={DW} AW={AW} HC={HC}  (yosys generic cells after `synth -flatten`; FI=0)")
+print(f"N={N} K={K} DW={DW} AW={AW} HC={HC} RC={RC}  (yosys generic cells after `synth -flatten`; FI=0)")
 for opt in OPTS:
     base = next(n for o, c, w, n in rows if o == opt and c == 0)
     print("OPT=1 sized checker arithmetic (default)" if opt else "OPT=0 week-2 reference, full-width checker arithmetic")

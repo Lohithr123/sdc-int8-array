@@ -63,8 +63,7 @@ activation, weight, accumulator (compute window), checker and control registers 
 false alarm. Two gaps remain:
 
 - **Accumulator flips after the check** (in the cycle where the check is made, before the result is read) are silent
-  for every checker. Closing them needs either the check moved to the read-out or parity on the accumulators
-  between check and read-out.
+  for every checker. Week 7 closes this with the read-out check (`docs/READOUT_CHECK.md`).
 - **False alarms** from faults in the second copy, about 22 % of control-fault injections. They cost a recompute, not
   a wrong answer.
 

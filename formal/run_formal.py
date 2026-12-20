@@ -56,10 +56,11 @@ class Job:
     mode: str          # key of MODES
     prop: int = 0      # 0 safety (no SDC), 1 liveness (no hang)
     HC: int = 0        # 1: hardened sequencer
+    RC: int = 0        # 1: read-out check
 
     @property
     def cfg(self) -> Cfg:
-        return Cfg(self.N, self.K, self.DW, self.AW, self.CHK, self.WM, self.HC)
+        return Cfg(self.N, self.K, self.DW, self.AW, self.CHK, self.WM, self.HC, self.RC)
 
     @property
     def name(self) -> str:
@@ -72,7 +73,7 @@ def sby_text(job: Job, engine: str, wdir: Path) -> str:
     if job.prop == 1:
         fwin = 2
     depth = c.WD + 3
-    ps = (f"-set N {job.N} -set K {job.K} -set DW {job.DW} -set AW {job.AW} -set CHK {job.CHK} -set WM {job.WM} -set HC {job.HC} "
+    ps = (f"-set N {job.N} -set K {job.K} -set DW {job.DW} -set AW {job.AW} -set CHK {job.CHK} -set WM {job.WM} -set HC {job.HC} -set RC {job.RC} "
           f"-set CLS {CLS_ID[job.cls]} -set MODE {mode} -set FWIN {fwin} -set PROP {job.prop}")
     return f"""[options]
 mode bmc
@@ -158,7 +159,7 @@ def run_job(job: Job, backend: str, engine: str, timeout: int, work: Path) -> di
         fwin = 2
     rec = {**asdict(job), "name": job.name, "backend": backend, "nsites": c.nsites, "depth": c.WD + 3}
     if backend == "bmc":
-        params = dict(N=job.N, K=job.K, DW=job.DW, AW=job.AW, CHK=job.CHK, WM=job.WM, HC=job.HC,
+        params = dict(N=job.N, K=job.K, DW=job.DW, AW=job.AW, CHK=job.CHK, WM=job.WM, HC=job.HC, RC=job.RC,
                       CLS=CLS_ID[job.cls], MODE=mode, FWIN=fwin, PROP=job.prop)
         os.environ["PATH"] = tool_env()["PATH"]
         r = bmc.run(params, c.WD + 3, wdir, yosys_cmd(), solver=engine, timeout=timeout)
@@ -198,16 +199,17 @@ def suites() -> dict:
     cls5 = ["ACC", "ACT", "WGT", "CTL", "CHK"]
     modes = ["flip", "flip_chk", "sa0", "sa1"]
 
-    def mk(cfgs, chks, hc=0, classes=cls5):
+    def mk(cfgs, chks, hc=0, classes=cls5, rc=0, only_modes=None):
         jobs = []
         for (N, K, DW, AW) in cfgs:
             for CHK, WM in chks:
                 for cls in classes:
                     if CHK == 0 and cls == "CHK":
                         continue
-                    for m in modes:
-                        jobs.append(Job(N, K, DW, AW, CHK, WM, cls, m, 0, hc))
-                    jobs.append(Job(N, K, DW, AW, CHK, WM, cls, "flip", 1, hc))
+                    for m in (only_modes or modes):
+                        jobs.append(Job(N, K, DW, AW, CHK, WM, cls, m, 0, hc, rc))
+                    if not only_modes:
+                        jobs.append(Job(N, K, DW, AW, CHK, WM, cls, "flip", 1, hc, rc))
         return jobs
 
     allchk = [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1)]
@@ -223,6 +225,9 @@ def suites() -> dict:
     # (T and the counter width depend on N and K only); only the data widths are small.
     S["hctl"] = mk([(2, 2, 2, 4), (3, 2, 2, 4), (4, 4, 2, 7)], [(0, 0), (1, 0)], hc=1, classes=["CTL"])
     S["hctl_base"] = mk([(4, 4, 2, 7)], [(0, 0), (1, 0)], hc=0, classes=["CTL"])
+    # week 7: read-out check. Accumulator flips in the check cycle, with and without RC
+    S["rc"] = (mk([(2, 2, 2, 4), (3, 2, 2, 4)], [(1, 0), (2, 0)], classes=["ACC", "CHK"], rc=1, only_modes=["flip_chk"]) +
+               mk([(2, 2, 2, 4), (3, 2, 2, 4)], [(1, 0), (2, 0)], classes=["ACC", "CHK"], rc=0, only_modes=["flip_chk"]))
     return S
 
 
