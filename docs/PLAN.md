@@ -14,8 +14,10 @@ Goal: a paper whose contribution is (1) a machine-checked classification of the 
    fault-free checker correctness (`docs/FORMAL_PROOF.md`).
    - the formal flow proves a non-trivial claim at the real operand widths (DW=8, AW=32) for N >= 3, by a lemma decomposition (see below), or
    - the application-level measurement shows a clear, explainable structure (e.g. SDC-to-top-1 propagation depends strongly on accumulator bit position and on layer), on a real quantised model rather than the digits MLP.
-4. Weeks 4-8: scale the model (a small CNN / transformer block with real INT8 PTQ), larger arrays, hardened sequencer variant (the control-logic holes), area/timing on SG13G2 (flow stub is untested).
-5. Weeks 8-12: write, internal review, re-run the literature check.
+4. Week 4 (done): sized checker arithmetic (`OPT=1`); the radix checker is no cheaper than full row+column (`docs/WEIGHTED_CHECKER.md`).
+   Next candidate: two one-directional radix scalars.
+5. Weeks 4-8: scale the model (a small CNN / transformer block with real INT8 PTQ), larger arrays, hardened sequencer variant (the control-logic holes), area/timing on SG13G2 (flow stub is untested).
+6. Weeks 8-12: write, internal review, re-run the literature check.
 
 ## The formal scaling problem (measured, see docs/STATUS.md)
 Monolithic bit-blasting proves the full-ABFT claims at 2-bit operands and a few 3-bit cases within a minute or so, and times out at 4-bit operands.

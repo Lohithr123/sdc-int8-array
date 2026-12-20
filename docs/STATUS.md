@@ -86,10 +86,10 @@ only was run) PASSES every compute-window ACC, ACT, WGT and CHK cell. Six scalar
 - **Control logic.** Not hardened. The control-fault rows above are a property of this sequencer, not of ABFT.
 - **Model.** A tiny MLP on the digits dataset. Nothing here says how a transformer or a large CNN behaves.
 - **Blind-spot rate.** Rare on random data (about 3 in 10,000 flips at N=4), so a rate estimated from few samples is uncertain; the site counts above are more reliable than the rates.
-- **Area.** The checker cell counts are from a generic yosys synthesis of the unoptimised reference checker, not a cost claim for ABFT. Cell counts for N=4, K=4, DW=8,
-  AW=32 with the week-2 RTL (`results/summary/gate_counts_n4.txt`): no checker 17,315; scalar equal weights 23,010 (+32.9 %); scalar odd weights 30,770 (+77.7 %);
-  WM=2 24,081 (+39.1 %); WM=3 35,223 (+103.4 %); WM=4 39,141 (+126.1 %); row+column 31,950 (+84.5 %). The unchanged no-checker logic gave 17,782 cells with the
-  week-1 RTL, so differences of a few per cent are noise of the flow. The radix checkers compute at full checker width; a sized version has not been built.
+- **Area.** Generic yosys cell counts, not a cost claim in a real library. With the checker arithmetic sized (`OPT=1`, week 4), relative to no checker, at
+  N=4, K=4, DW=8, AW=32: scalar equal weights +24.6 %, odd weights +57.6 %, WM=2 +29.0 %, WM=3 +74.4 %, WM=4 +90.9 %, row+column +77.8 %. At N=8: equal
+  weights +18.0 %, WM=3 +66.3 %, WM=4 +84.4 %, row+column +53.9 %. The radix checkers' predictor multiplier grows with N^2, so they are no cheaper than
+  full row+column (`docs/WEIGHTED_CHECKER.md`). Identical logic varied by up to about 3 % between runs, so small differences are noise.
 - **Weighted checkers.** The closures claimed for WM=3 (single-cycle operand flips) and WM=4 (also stuck-at) are now proved at DW=8, AW=32 for N=4
   (`docs/FORMAL_PROOF.md`), assuming the fault-free checker raises no false alarm; that assumption is tested but not proved at full width. The error-form
   step was run on the N=4 tile only, and the linear check-sum step is read off the RTL.

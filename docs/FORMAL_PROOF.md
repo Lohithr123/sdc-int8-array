@@ -38,7 +38,8 @@ wrong expectation, the flip landing one operand later) must and does produce cou
 (N=3, K=2, DW=2, AW=5) it produces exactly the same 68 counterexample faults with the real multiplier and with the
 abstract one.
 
-**S. Linear check sum (from the RTL text, lines 199-233 of `rtl/sdc_tile.v`).** The checker compares
+**S. Linear check sum (from the RTL text, lines 210-257 of `rtl/sdc_tile.v`; with `OPT=1` it adds the anti-diagonals first,
+which gives the same value).** The checker compares
 `s(C) = sum_ij u_i v_j sext(C_ij) mod 2^CKW` with the predictor `p`, which is computed only from the input buffers and so is
 the same in the faulty and the fault-free run. Under A2 neither the faulty nor the fault-free accumulators wrap, so
 `s(C_faulty) - s(C_ok) = sum u_i v_j Delta_ij mod 2^CKW`, with `Delta = C_faulty - C_ok` as exact integers. From E,

@@ -89,27 +89,41 @@ faults in the compute window were never silent; accumulator flips in the check c
 were silent in 13-15 % of compute-window flips, as before. N=8 used 100 operand pairs per data set, so a rare case can be missed there. Random data never produced the WM=3 stuck-at escape: it needs
 the structured operands of the hand-built case and the formal counterexample.
 
-**Cost** (generic yosys cells after `synth -flatten`, N=4, K=4, DW=8, AW=32, injection hooks stripped):
+**Cost** (week 4; generic yosys cells after `synth -flatten`, K=4, DW=8, AW=32, injection hooks stripped;
+`results/summary/gate_counts_n4.txt`, `gate_counts_n8.txt`). The RTL now has a parameter `OPT`. `OPT=1`, the default,
+sizes every checker's arithmetic to the widths its values need, and sums only the buffer column of the current step.
+`OPT=0` is the week-2 version, kept for comparison. Both compute the same values, and all tests pass on `OPT=1`.
 
-| Checker | Cells | vs no checker |
-|---|---|---|
-| none | 17,315 | |
-| scalar, equal weights | 23,010 | +32.9 % |
-| scalar, odd weights | 30,770 | +77.7 % |
-| scalar, WM=2 | 24,081 | +39.1 % |
-| scalar, WM=3 | 35,223 | +103.4 % |
-| scalar, WM=4 | 39,141 | +126.1 % |
-| row + column | 31,950 | +84.5 % |
+| Checker | N=4, OPT=0 | N=4, OPT=1 | N=8, OPT=1 |
+|---|---|---|---|
+| none | 17,343 | 17,343 | 69,590 |
+| scalar, equal weights | +32.6 % | +24.6 % | +18.0 % |
+| scalar, odd weights | +75.0 % | +57.6 % | not run |
+| scalar, WM=2 | +36.7 % | +29.0 % | not run |
+| scalar, WM=3 | +101.4 % | +74.4 % | +66.3 % |
+| scalar, WM=4 | +124.3 % | +90.9 % | +84.4 % |
+| row + column | +81.8 % | +77.8 % | +53.9 % |
 
-As written, the radix checkers cost more than the full row+column checker. The reference RTL computes the weighted
-operand sums and their product at the full CKW width (80 or 92 bits); the sums need only about DW + RB(N-1) + 1 bits, so a
-sized implementation should be much cheaper. That has not been built or measured. The same unchanged no-checker logic gave
-17,782 cells before this change and 17,315 after it, so differences of a few per cent are noise of this generic flow.
+Sizing cut the radix checkers by about a quarter, but they still cost about as much as the full row+column checker at
+N=4, and more at N=8. The reason is structural, not a matter of tuning: with radix weights the predictor
+`(sum_i R^i a_ik)(sum_j R^j w_kj)` packs a whole row of A and a whole column of W into one number each, so its one
+multiplier (33 x 33 bits at N=4, 65 x 65 at N=8) does about as much work as all N^2 PE multipliers together. Its cost
+grows with N^2, while the row+column checker's grows with N. The row+column checker also catches every single
+activation or weight register fault: the error of an activation fault lies in one row, so each column holds at most one
+wrong entry and its column check sees it (and the same for weight faults and row checks). That argument is not
+machine-checked here, but the campaigns found no silent case for it (`docs/STATUS.md`).
+
+So for this tile the radix scalar check closes the blind spot, but not more cheaply than full ABFT. A cheaper closure
+may exist: two scalar checks, one with radix weights along rows only and one along columns only, would need two narrow
+multipliers (about 10 x 33 bits at N=4) instead of one wide one. That has not been built.
+
+The cell counts for the same no-checker logic moved between 17,315 and 17,803 across RTL versions and runs, so
+differences of a few per cent are noise of this generic flow.
 
 ## Limits
 
 - The argument covers one fault per run in the compute window. It does not cover two faults.
 - It assumes the input buffers are protected (as in `docs/THREAT_MODEL.md`) and that the checker's own operand sums are computed from them.
 - The formal runs are bounded and use 2-bit operands. The argument is what covers 8-bit operands; the simulations at 8 bits test it but do not prove it.
-- The cost figures are generic yosys cell counts of an unoptimised checker, not an area or timing result.
+- The cost figures are generic yosys cell counts, not an area or timing result in a real library.
 - Weighted checksums are an old idea in the ABFT literature. The contribution to check is the RTL-level argument, the counterexamples, and the cost comparison, not the weighting itself. `docs/PRIOR_ART.md` should be updated once the weighted-checksum papers are read.

@@ -20,6 +20,8 @@
 //          See docs/WEIGHTED_CHECKER.md for the argument.
 // FI  = 1  compile the fault-injection hooks (simulation, formal)
 // FI  = 0  strip them (synthesis)
+// OPT = 1  checker arithmetic at the widths its values need (default; same values as OPT = 0)
+// OPT = 0  the week-2 reference: checker operand sums and products at full checker width
 //
 // Timeline (cycle c counted from the first cycle after the start edge):
 //   c = 0 .. T-1   compute      (T = K + 2N - 2)
@@ -40,7 +42,8 @@ module sdc_tile #(
     parameter AW  = 32,
     parameter CHK = 2,
     parameter WM  = 0,
-    parameter FI  = 1
+    parameter FI  = 1,
+    parameter OPT = 1
 ) (
     input  wire                clk,
     input  wire                rst_n,
@@ -56,6 +59,14 @@ module sdc_tile #(
     input  wire [31:0]         fi_idx
 );
 `include "sdc_layout.vh"
+
+    // checker operand-sum widths. A sum of operands times weights fits DW + clog2(sum of weights)
+    // signed bits; OPT = 0 keeps the full widths of the week-2 reference design.
+    localparam SLOG1 = (WM == 0) ? $clog2(N) : (WM == 1) ? $clog2(N*N) : ((N == 1) ? 0 : RB*(N - 1) + 1);
+    localparam SLOG2 = (WM == 0) ? $clog2(N) : $clog2(N*N);
+    localparam SAW1  = (OPT != 0) ? DW + SLOG1 : CKW;     // CHK=1: sum_i u_i a_ik and sum_j v_j w_kj
+    localparam SAW2  = (OPT != 0) ? DW + SLOG2 : AW;      // CHK=2: the row and column operand sums
+    localparam GW    = AW + $clog2(N) + 1;                // CHK=1, WM>=2: one anti-diagonal of accumulators
 
     // checksum weights (elaboration-time constants)
     function integer wgt;
@@ -151,32 +162,32 @@ module sdc_tile #(
 
     // ---------------- ABFT operands (from the ECC-protected buffers) ----------------
     //   sa[k] = sum_i u_i * A[i][k]        sw[k] = sum_j W[k][j] * v_j      (mod 2^AW)
-    reg [K*AW-1:0] sa_v, sw_v;
-    reg signed [AW-1:0] t_s;
+    reg [K*SAW2-1:0] sa_v, sw_v;
+    reg signed [SAW2-1:0] t_s;
     integer ii, jj, kk;
     always @* begin
-        sa_v = {K*AW{1'b0}};
-        sw_v = {K*AW{1'b0}};
+        sa_v = {K*SAW2{1'b0}};
+        sw_v = {K*SAW2{1'b0}};
         t_s  = 0;
         for (kk = 0; kk < K; kk = kk + 1) begin
             t_s = 0;
             for (ii = 0; ii < N; ii = ii + 1)
                 t_s = t_s + wgt(ii) * $signed(a_buf[(ii*K + kk)*DW +: DW]);
-            sa_v[kk*AW +: AW] = t_s;
+            sa_v[kk*SAW2 +: SAW2] = t_s;
             t_s = 0;
             for (jj = 0; jj < N; jj = jj + 1)
                 t_s = t_s + wgt(jj) * $signed(w_buf[(kk*N + jj)*DW +: DW]);
-            sw_v[kk*AW +: AW] = t_s;
+            sw_v[kk*SAW2 +: SAW2] = t_s;
         end
     end
 
     //   CHK=1 versions at CKW bits with the wv() weights
-    reg [K*CKW-1:0] sa1_v, sw1_v;
-    reg signed [CKW-1:0] t1, wq, xq;
+    reg [K*SAW1-1:0] sa1_v, sw1_v;
+    reg signed [SAW1-1:0] t1, wq, xq;
     integer i1, j1, k1;
     always @* begin
-        sa1_v = {K*CKW{1'b0}};
-        sw1_v = {K*CKW{1'b0}};
+        sa1_v = {K*SAW1{1'b0}};
+        sw1_v = {K*SAW1{1'b0}};
         t1 = 0; wq = 0; xq = 0;
         for (k1 = 0; k1 < K; k1 = k1 + 1) begin
             t1 = 0;
@@ -185,28 +196,41 @@ module sdc_tile #(
                 xq = $signed(a_buf[(i1*K + k1)*DW +: DW]);
                 t1 = t1 + wq * xq;
             end
-            sa1_v[k1*CKW +: CKW] = t1;
+            sa1_v[k1*SAW1 +: SAW1] = t1;
             t1 = 0;
             for (j1 = 0; j1 < N; j1 = j1 + 1) begin
                 wq = wv(j1);
                 xq = $signed(w_buf[(k1*N + j1)*DW +: DW]);
                 t1 = t1 + wq * xq;
             end
-            sw1_v[k1*CKW +: CKW] = t1;
+            sw1_v[k1*SAW1 +: SAW1] = t1;
         end
     end
 
     // ---------------- ABFT actual sums (from the accumulators) and mismatch ----------------
     reg signed [CKW-1:0] s_tot1, wq2, xq2;
-    integer ai1, aj1;
+    reg signed [GW-1:0]  gd;
+    integer ai1, aj1, ad1;
     always @* begin
-        s_tot1 = 0; wq2 = 0; xq2 = 0;
-        for (ai1 = 0; ai1 < N; ai1 = ai1 + 1)
-            for (aj1 = 0; aj1 < N; aj1 = aj1 + 1) begin
-                wq2 = wv(ai1) * wv(aj1);
-                xq2 = $signed(acc[(ai1*N + aj1)*AW +: AW]);
-                s_tot1 = s_tot1 + wq2 * xq2;
+        s_tot1 = 0; wq2 = 0; xq2 = 0; gd = 0;
+        if (OPT != 0 && WM >= 2) begin
+            // radix weights: u_i v_j = 2^(RB*(i+j)), so add each anti-diagonal at GW bits, then shift
+            for (ad1 = 0; ad1 <= 2*N - 2; ad1 = ad1 + 1) begin
+                gd = 0;
+                for (ai1 = 0; ai1 < N; ai1 = ai1 + 1)
+                    if (ad1 - ai1 >= 0 && ad1 - ai1 < N)
+                        gd = gd + $signed(acc[(ai1*N + ad1 - ai1)*AW +: AW]);
+                xq2 = gd;
+                s_tot1 = s_tot1 + (xq2 <<< (RB*ad1));
             end
+        end else begin
+            for (ai1 = 0; ai1 < N; ai1 = ai1 + 1)
+                for (aj1 = 0; aj1 < N; aj1 = aj1 + 1) begin
+                    wq2 = wv(ai1) * wv(aj1);
+                    xq2 = $signed(acc[(ai1*N + aj1)*AW +: AW]);
+                    s_tot1 = s_tot1 + wq2 * xq2;
+                end
+        end
     end
     reg signed [AW-1:0] s_tot, s_one;
     reg [N*AW-1:0]      rsum_v, csum_v;
@@ -235,10 +259,26 @@ module sdc_tile #(
     end
 
     // ---------------- predictor next-state (checker "MAC lanes") ----------------
-    wire signed [AW-1:0] sa_k = sa_v[cnt*AW +: AW];
-    wire signed [AW-1:0] sw_k = sw_v[cnt*AW +: AW];
-    wire signed [CKW-1:0] sa1_k = sa1_v[cnt*CKW +: CKW];
-    wire signed [CKW-1:0] sw1_k = sw1_v[cnt*CKW +: CKW];
+    // OPT=1 selects column / row k = cnt of the buffers first and sums only that one; OPT=0 sums all K and selects
+    reg signed [SAW2-1:0] sa_m, sw_m;
+    reg signed [SAW1-1:0] sa1_m, sw1_m, q1;
+    reg [CW-1:0]          kq;
+    integer qi;
+    always @* begin
+        sa_m = 0; sw_m = 0; sa1_m = 0; sw1_m = 0; q1 = 0;
+        kq = (cnt < K) ? cnt : {CW{1'b0}};
+        for (qi = 0; qi < N; qi = qi + 1) begin
+            sa_m  = sa_m  + wgt(qi) * $signed(a_buf[(qi*K + kq)*DW +: DW]);
+            sw_m  = sw_m  + wgt(qi) * $signed(w_buf[(kq*N + qi)*DW +: DW]);
+            q1    = wv(qi);
+            sa1_m = sa1_m + q1 * $signed(a_buf[(qi*K + kq)*DW +: DW]);
+            sw1_m = sw1_m + q1 * $signed(w_buf[(kq*N + qi)*DW +: DW]);
+        end
+    end
+    wire signed [SAW2-1:0] sa_k  = (OPT != 0) ? sa_m  : sa_v[cnt*SAW2 +: SAW2];
+    wire signed [SAW2-1:0] sw_k  = (OPT != 0) ? sw_m  : sw_v[cnt*SAW2 +: SAW2];
+    wire signed [SAW1-1:0] sa1_k = (OPT != 0) ? sa1_m : sa1_v[cnt*SAW1 +: SAW1];
+    wire signed [SAW1-1:0] sw1_k = (OPT != 0) ? sw1_m : sw1_v[cnt*SAW1 +: SAW1];
     reg [CKW-1:0]  p_d;
     reg [N*AW-1:0] pr_d, pc_d;
     reg signed [AW-1:0] pt;

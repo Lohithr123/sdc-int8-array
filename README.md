@@ -71,6 +71,8 @@ Details, confidence intervals and limits are in [`docs/STATUS.md`](docs/STATUS.m
   price of a wider checker; see [`docs/WEIGHTED_CHECKER.md`](docs/WEIGHTED_CHECKER.md).
 - Week 3: that claim is now proved by machine at the real widths (8-bit operands, 32-bit accumulators) for a 4x4 tile,
   assuming the checker raises no false alarm without a fault; see [`docs/FORMAL_PROOF.md`](docs/FORMAL_PROOF.md).
+- Week 4: with its arithmetic sized, the radix checker still costs about as much as the full row+column checker
+  (+74 % against +78 % at N=4) and more at N=8, because its single multiplier grows with N^2.
 - Faults in the control logic (counter, done flag) give silent corruption or a hang under every checker; the sequencer here is not hardened.
 - In the unprotected network run, low accumulator bits were masked by the model while high bits often changed the predicted label.
 
