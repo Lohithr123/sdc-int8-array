@@ -45,6 +45,7 @@ class Tile:
         self.busy = 0
         self.done = 0
         self.p_acc = 0
+        self.p2 = 0
         self.pr = [0] * n
         self.pc = [0] * n
         self.alarm_r = 0
@@ -68,6 +69,11 @@ class Tile:
             mk = (1 << c.CKW) - 1
             tot = sum(c.wv(i) * c.wv(j) * sx(acc[i][j], c.AW) for i in range(c.N) for j in range(c.N)) & mk
             return int(tot != self.p_acc)
+        if c.CHK == 3:
+            mk = (1 << c.CKW) - 1
+            s_col = sum(c.wv(j) * sx(acc[i][j], c.AW) for i in range(c.N) for j in range(c.N)) & mk
+            s_row = sum(c.wv(i) * sx(acc[i][j], c.AW) for i in range(c.N) for j in range(c.N)) & mk
+            return int(s_col != self.p_acc or s_row != self.p2)
         rs = [sum(c.weight(j) * sx(acc[i][j], c.AW) for j in range(c.N)) & m for i in range(c.N)]
         cs = [sum(c.weight(i) * sx(acc[i][j], c.AW) for i in range(c.N)) & m for j in range(c.N)]
         return int(rs != self.pr or cs != self.pc)
@@ -107,7 +113,7 @@ class Tile:
                     w_d[i][j] = self.w_r[i][j]
 
         # predictors
-        p_d, pr_d, pc_d = self.p_acc, list(self.pr), list(self.pc)
+        p_d, p2_d, pr_d, pc_d = self.p_acc, self.p2, list(self.pr), list(self.pc)
         if c.CHK != 0:
             sa, sw = self._sums()
             if c.CHK == 1:
@@ -118,6 +124,17 @@ class Tile:
                     s1a = sum(c.wv(i) * self.a_buf[i][cnt] for i in range(N))
                     s1w = sum(c.wv(j) * self.w_buf[cnt][j] for j in range(N))
                     p_d = (sx(self.p_acc, CKW) + sx(s1a, CKW) * sx(s1w, CKW)) & ((1 << CKW) - 1)
+            elif c.CHK == 3:
+                CKW, mk = c.CKW, (1 << c.CKW) - 1
+                if start_ok:
+                    p_d = p2_d = 0
+                elif kv:
+                    a0 = sum(self.a_buf[i][cnt] for i in range(N))
+                    w0 = sum(self.w_buf[cnt][j] for j in range(N))
+                    a1 = sum(c.wv(i) * self.a_buf[i][cnt] for i in range(N))
+                    w1 = sum(c.wv(j) * self.w_buf[cnt][j] for j in range(N))
+                    p_d = (sx(self.p_acc, CKW) + a0 * w1) & mk
+                    p2_d = (sx(self.p2, CKW) + a1 * w0) & mk
             else:
                 if start_ok:
                     pr_d = [0] * N
@@ -136,7 +153,7 @@ class Tile:
 
         # ---- single fault on the next-state of exactly one register bit ----
         nxt = {"acc": acc_d, "a_r": a_d, "w_r": w_d, "cnt": cnt_d, "busy": busy_d, "done": done_d,
-               "p_acc": p_d, "pr": pr_d, "pc": pc_d, "alarm_r": alarm_d}
+               "p_acc": p_d, "p2_acc": p2_d, "pr": pr_d, "pc": pc_d, "alarm_r": alarm_d}
         if fi_en:
             cls, reg, bit = c.decode(fi_idx) if 0 <= fi_idx < c.nsites else (None, None, None)
             if cls is not None:
@@ -160,6 +177,8 @@ class Tile:
                     done_d = apply(done_d)
                 elif reg == "p_acc":
                     p_d = apply(p_d)
+                elif reg == "p2_acc":
+                    p2_d = apply(p2_d)
                 elif reg.startswith("pr_acc["):
                     pr_d[int(reg[7:-1])] = apply(pr_d[int(reg[7:-1])])
                 elif reg.startswith("pc_acc["):
@@ -173,7 +192,7 @@ class Tile:
             self.w_buf = [list(r) for r in w_flat]
         self.acc, self.a_r, self.w_r = acc_d, a_d, w_d
         self.cnt, self.busy, self.done = cnt_d & ((1 << c.CW) - 1), busy_d & 1, done_d & 1
-        self.p_acc, self.pr, self.pc = p_d, pr_d, pc_d
+        self.p_acc, self.p2, self.pr, self.pc = p_d, p2_d, pr_d, pc_d
         self.alarm_r = alarm_r_ = alarm_d & 1
         del alarm_r_
 

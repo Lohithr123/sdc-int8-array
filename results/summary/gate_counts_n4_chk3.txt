@@ -1,0 +1,9 @@
+N=4 K=4 DW=8 AW=32  (yosys generic cells after `synth -flatten`; FI=0)
+OPT=1 sized checker arithmetic (default)
+  CHK=0 WM=0:   17603 cells     +0.0% vs CHK=0
+  CHK=1 WM=0:   21635 cells    +22.9% vs CHK=0
+  CHK=1 WM=3:   30528 cells    +73.4% vs CHK=0
+  CHK=1 WM=4:   33373 cells    +89.6% vs CHK=0
+  CHK=2 WM=0:   30820 cells    +75.1% vs CHK=0
+  CHK=3 WM=3:   30033 cells    +70.6% vs CHK=0
+  CHK=3 WM=4:   30884 cells    +75.4% vs CHK=0

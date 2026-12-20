@@ -7,13 +7,14 @@ are under `results/`. Nothing has been reviewed by anyone outside the repository
 
 | Item | Result |
 |---|---|
-| Unit and property tests (`make test`) | 70 passed (44 from week 1, 26 for the weighted checkers), 381 s on 2 cores |
+| Unit and property tests (`make test`) | 89 passed (44 from week 1, 26 for the weighted checkers, 19 for the dual radix checker), 216 s on 2 cores |
 | Python model against Verilator RTL, random faults | 17,500 faults over 7 configurations, 0 mismatches |
 | Tile campaign (week 1) | 16 result files, 384,964 fault points, 69,515,200 simulations (`results/manifest.json`) |
 | Application campaign | 4,000 transient flips and 400 permanent stuck-ats for each of three checker variants, on a 64-32-10 INT8 MLP (digits, 360 test images) |
 | Bounded formal runs (`results/formal/results.jsonl`, an append-only log: the last entry per job counts; five early liveness jobs logged ERROR before a fix and were rerun) | 195 distinct jobs: N=2: 91 PASS, 29 FAIL; N=3: 45 PASS, 24 FAIL, 6 TIMEOUT |
 | Exhaustive cross-check, N=2, K=2, DW=2, AW=4 (all 2^16 operand pairs) | 120 cells compared with the formal verdicts: 91 PASS and 29 FAIL, 0 disagreements |
 | Counterexample replay | 45 safety FAILs replayed as SDC in both the Python model and the RTL; 8 FAIL entries carry no replay record |
+| Week 5: dual radix check (`CHK=3`) | Radix lemma for the dual check: 1,040 of 1,040 proved, 144 of 144 controls at N >= 4 found a joint cancellation (`results/formal/lemma_radix_dual.jsonl`). Tile campaign: 4 files at N=4, 18,574,400 simulations |
 | Week 3: full-width proof (`docs/FORMAL_PROOF.md`) | Error-form lemma at N=4, K=4, DW=8, AW=32: 96 of 96 register-level queries proved (`results/formal/errform.jsonl`). Radix lemma at DW=8, AW=32, N up to 8, K up to 16: 1,040 of 1,040 proved, 216 of 216 controls found the expected cancellation (`results/formal/lemma_radix.jsonl`) |
 | Week 2: weighted scalar checkers (`docs/WEIGHTED_CHECKER.md`) | Formal `results/formal/weighted.jsonl`, 75 jobs at (3,2,2,5): 36 PASS, 22 FAIL, 17 TIMEOUT; all 19 safety FAILs replayed. Tile campaign: 14 more files at N=3, 4 and 8, 62,486,400 simulations; the run times of 10 of them were lost when the machine restarted (`results/manifest.json` has `null`) |
 
@@ -89,7 +90,8 @@ only was run) PASSES every compute-window ACC, ACT, WGT and CHK cell. Six scalar
 - **Area.** Generic yosys cell counts, not a cost claim in a real library. With the checker arithmetic sized (`OPT=1`, week 4), relative to no checker, at
   N=4, K=4, DW=8, AW=32: scalar equal weights +24.6 %, odd weights +57.6 %, WM=2 +29.0 %, WM=3 +74.4 %, WM=4 +90.9 %, row+column +77.8 %. At N=8: equal
   weights +18.0 %, WM=3 +66.3 %, WM=4 +84.4 %, row+column +53.9 %. The radix checkers' predictor multiplier grows with N^2, so they are no cheaper than
-  full row+column (`docs/WEIGHTED_CHECKER.md`). Identical logic varied by up to about 3 % between runs, so small differences are noise.
+  full row+column (`docs/WEIGHTED_CHECKER.md`). The dual radix check (week 5): +70.6 % / +75.4 % (WM=3 / WM=4) at N=4, +51.7 % / +55.4 % at N=8,
+  the same as row+column within noise. Identical logic varied by up to about 3 % between runs, so small differences are noise.
 - **Weighted checkers.** The closures claimed for WM=3 (single-cycle operand flips) and WM=4 (also stuck-at) are now proved at DW=8, AW=32 for N=4
   (`docs/FORMAL_PROOF.md`), assuming the fault-free checker raises no false alarm; that assumption is tested but not proved at full width. The error-form
   step was run on the N=4 tile only, and the linear check-sum step is read off the RTL.

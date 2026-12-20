@@ -70,6 +70,17 @@ Controls: all 216 control queries at N >= 3 found a cancellation (WM=2 with flip
 can exist (a single PE downstream), and none was found. Only the last register row is queried; the script's header gives
 the one-line reason this covers every row.
 
+## The dual radix check (week 5)
+
+Step E does not involve the checker, so it holds unchanged for `CHK=3`. Step S holds in the same way: each of its two
+check sums is linear in the accumulators (RTL lines with `s3c` and `s3r`). For step R, `formal/lemma_radix.py --dual`
+asks for operands that make both checks miss at once, with each check reduced modulo its own width AW + RB*(N-1).
+1,040 claim queries (WM=3 flips for N = 2, 3, 4, 8; WM=4 flips and stuck-at for N = 2, 3, 4, 8 and K = 4, 8, 16), all
+proved; longest 73 s (`results/formal/lemma_radix_dual.jsonl`). Controls: all 144 at N >= 4 found a joint
+cancellation (WM=2 flips, WM=3 stuck-at); at N <= 3 none exists, since two downstream errors cannot cancel in both
+checks, and none was found. So under the same assumptions A1 to A3 (A3 now for the dual checker), WM=3 and WM=4 give the
+same guarantees with `CHK=3`.
+
 ## Limits
 
 - A3 is assumed. Proving the ABFT identity through the RTL at full width is a different problem (sums of products against

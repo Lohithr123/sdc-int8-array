@@ -11,7 +11,7 @@
 //   ACT  a_r[i][j]      N*N*DW bits   activation pipeline registers
 //   WGT  w_r[i][j]      N*N*DW bits   weight pipeline registers
 //   CTL  {done,busy,cnt} CW+2 bits    sequencer
-//   CHK  checker predictor registers + alarm flag
+//   CHK  checker predictor registers + alarm flag (CHK=3: p_acc, then p2_acc, then alarm)
 //
 // The input buffers a_buf / w_buf are NOT fault sites: they are assumed to sit
 // in ECC-protected memory (see docs/THREAT_MODEL.md).
@@ -28,9 +28,9 @@ localparam SZ_CTL = CW + 2;               // cnt[CW-1:0], busy, done
 //   WM 3: RB = DW            radix above one operand: no single-cycle operand error can cancel
 //   WM 4: RB = DW + clog2K   radix above K operands: no persistent operand error can cancel
 localparam RB     = (WM == 2) ? 1 : (WM == 3) ? DW : (WM == 4) ? DW + $clog2(K) : 0;
-localparam CKX    = (CHK == 1 && WM >= 2) ? 2*RB*(N - 1) : 0;
-localparam CKW    = AW + CKX;             // CHK=1 predictor / actual-sum width
-localparam SZ_CHK = (CHK == 0) ? 0 : (CHK == 1) ? (CKW + 1) : (2*N*AW + 1);
+localparam CKX    = (CHK == 1 && WM >= 2) ? 2*RB*(N - 1) : (CHK == 3) ? RB*(N - 1) : 0;
+localparam CKW    = AW + CKX;             // CHK=1 predictor width; CHK=3 width of each of its two predictors
+localparam SZ_CHK = (CHK == 0) ? 0 : (CHK == 1) ? (CKW + 1) : (CHK == 3) ? (2*CKW + 1) : (2*N*AW + 1);
 localparam OFF_ACC = 0;
 localparam OFF_ACT = OFF_ACC + SZ_ACC;
 localparam OFF_WGT = OFF_ACT + SZ_ACT;

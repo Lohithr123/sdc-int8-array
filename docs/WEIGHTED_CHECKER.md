@@ -113,9 +113,35 @@ activation or weight register fault: the error of an activation fault lies in on
 wrong entry and its column check sees it (and the same for weight faults and row checks). That argument is not
 machine-checked here, but the campaigns found no silent case for it (`docs/STATUS.md`).
 
-So for this tile the radix scalar check closes the blind spot, but not more cheaply than full ABFT. A cheaper closure
-may exist: two scalar checks, one with radix weights along rows only and one along columns only, would need two narrow
-multipliers (about 10 x 33 bits at N=4) instead of one wide one. That has not been built.
+So for this tile the radix scalar check closes the blind spot, but not more cheaply than full ABFT.
+
+**Week 5: the dual radix check (`CHK=3`).** Two scalar checks instead of one: `sum_ij 2^(RB*j) C_ij`, weighted along
+columns, and `sum_ij 2^(RB*i) C_ij`, weighted along rows, with predictors `(sum_i a_ik)(sum_j 2^(RB*j) w_kj)` and
+`(sum_i 2^(RB*i) a_ik)(sum_j w_kj)`. An activation fault's errors lie in one row, so the column-weighted check is the
+one-directional radix sum of week 2 and cannot cancel; a weight fault is caught by the other check in the same way.
+Each predictor is only AW + RB*(N-1) bits (56 at N=4 with WM=3) and each multiplier about 10 x 33 bits.
+WM=3 gives single flips and WM=4 stuck-at faults as before; the radix lemma for this check is in `docs/FORMAL_PROOF.md`.
+
+| Checker (OPT=1) | N=4 | N=8 |
+|---|---|---|
+| scalar, equal weights (leaves the gap) | +22.9 % | +18.0 % |
+| scalar radix, WM=3 / WM=4 | +73.4 % / +89.6 % | +66.3 % / +84.4 % |
+| dual radix, WM=3 / WM=4 | +70.6 % / +75.4 % | +51.7 % / +55.4 % |
+| row + column | +75.1 % | +53.9 % |
+
+(`results/summary/gate_counts_n4_chk3.txt`, `gate_counts_n8_chk3.txt`; the N=8 row+column and scalar figures are from
+the week-4 run, whose no-checker count differed by 1.4 %.)
+
+The dual check grows with N, not N^2, so it beats the single radix check clearly at N=8. But it costs the same as full
+row+column ABFT within the few per cent of noise in these counts. The reason: any of these checks has to add the
+accumulators along rows and along columns (or along anti-diagonals) at the check cycle, and those adder trees, shared
+in kind by all of them, dominate once the predictor multipliers are small. What the dual check saves is state: 2 x 56 (WM=3)
+predictor bits at N=4 instead of row+column's 8 x 32, and 2 x 88 instead of 16 x 32 at N=8, which also means fewer
+checker fault sites. It gives no error location, which row+column does.
+
+Campaign (N=4, 400 uniform and 400 real operand sets, every bit at every cycle plus stuck-at): no silent case from
+accumulator, activation, weight or checker-state faults in the compute window for either WM; control faults silent in
+14-15 % of compute-window flips and accumulator flips in the check cycle always silent, as for every other checker.
 
 The cell counts for the same no-checker logic moved between 17,315 and 17,803 across RTL versions and runs, so
 differences of a few per cent are noise of this generic flow.

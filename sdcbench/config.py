@@ -23,7 +23,7 @@ class Cfg:
     K: int = 4          # reduction length of one tile
     DW: int = 8         # operand width (signed)
     AW: int = 32        # accumulator width (signed, wrapping)
-    CHK: int = 2        # 0 none, 1 light scalar ABFT, 2 full row+column ABFT
+    CHK: int = 2        # 0 none, 1 light scalar ABFT, 2 full row+column ABFT, 3 dual radix scalar (two one-directional checks)
     WM: int = 0         # checksum weights: 0 ones, 1 odd 2i+1, 2 powers of two 2^i, 3 radix 2^(DW*i), 4 radix 2^((DW+clog2 K)i)
 
     def __post_init__(self):
@@ -35,8 +35,12 @@ class Cfg:
             raise ValueError("the simulation harness supports DW <= 16")
         if self.WM not in (0, 1, 2, 3, 4):
             raise ValueError("WM must be 0..4")
-        if self.WM >= 2 and self.CHK != 1:
-            raise ValueError("WM 2..4 are defined for the scalar checker (CHK=1) only")
+        if self.CHK not in (0, 1, 2, 3):
+            raise ValueError("CHK must be 0..3")
+        if self.WM >= 2 and self.CHK not in (1, 3):
+            raise ValueError("WM 2..4 are defined for the scalar checkers (CHK=1, 3) only")
+        if self.CHK == 3 and self.WM < 2:
+            raise ValueError("CHK=3 needs radix weights (WM 2..4)")
 
     # ---- derived layout (mirror of rtl/sdc_layout.vh) ----
     @property
@@ -53,9 +57,11 @@ class Cfg:
 
     @property
     def CKW(self) -> int:
-        """width of the scalar (CHK=1) checker: AW plus headroom for wide weights"""
+        """width of the scalar (CHK=1) checker, or of each CHK=3 predictor: AW plus headroom for wide weights"""
         if self.CHK == 1 and self.WM >= 2:
             return self.AW + 2 * self.RB * (self.N - 1)
+        if self.CHK == 3:
+            return self.AW + self.RB * (self.N - 1)
         return self.AW
 
     @property
@@ -74,7 +80,7 @@ class Cfg:
     @property
     def sizes(self) -> dict:
         n, dw, aw = self.N, self.DW, self.AW
-        chk = 0 if self.CHK == 0 else (self.CKW + 1 if self.CHK == 1 else 2 * n * aw + 1)
+        chk = {0: 0, 1: self.CKW + 1, 2: 2 * n * aw + 1, 3: 2 * self.CKW + 1}[self.CHK]
         return {"ACC": n * n * aw, "ACT": n * n * dw, "WGT": n * n * dw, "CTL": self.CW + 2, "CHK": chk}
 
     @property
@@ -121,6 +127,10 @@ class Cfg:
         # CHK
         if self.CHK == 1:
             return (c, "p_acc", r) if r < self.CKW else (c, "alarm_r", 0)
+        if self.CHK == 3:
+            if r < self.CKW:
+                return c, "p_acc", r
+            return (c, "p2_acc", r - self.CKW) if r < 2 * self.CKW else (c, "alarm_r", 0)
         if r < n * aw:
             e, b = divmod(r, aw)
             return c, f"pr_acc[{e}]", b

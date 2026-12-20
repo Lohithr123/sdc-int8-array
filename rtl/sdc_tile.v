@@ -18,6 +18,9 @@
 // WM  = 4  (CHK=1 only) radix weights 2^(RB*i), RB = DW + clog2(K), checker CKW = AW + 2*RB*(N-1)
 //          bits; same no-overflow condition. Also closes persistent (stuck-at) operand-register faults.
 //          See docs/WEIGHTED_CHECKER.md for the argument.
+// CHK = 3  dual radix scalar check (WM 2..4 give the radix 2^RB): two scalar checks, one weighted 2^(RB*j)
+//          along columns (sum_ij 2^(RB*j) C_ij; catches errors confined to a row), one weighted 2^(RB*i) along
+//          rows (catches errors confined to a column). Each predictor is AW + RB*(N-1) bits.
 // FI  = 1  compile the fault-injection hooks (simulation, formal)
 // FI  = 0  strip them (synthesis)
 // OPT = 1  checker arithmetic at the widths its values need (default; same values as OPT = 0)
@@ -66,7 +69,8 @@ module sdc_tile #(
     localparam SLOG2 = (WM == 0) ? $clog2(N) : $clog2(N*N);
     localparam SAW1  = (OPT != 0) ? DW + SLOG1 : CKW;     // CHK=1: sum_i u_i a_ik and sum_j v_j w_kj
     localparam SAW2  = (OPT != 0) ? DW + SLOG2 : AW;      // CHK=2: the row and column operand sums
-    localparam GW    = AW + $clog2(N) + 1;                // CHK=1, WM>=2: one anti-diagonal of accumulators
+    localparam GW    = AW + $clog2(N) + 1;                // CHK=1, WM>=2: one anti-diagonal; CHK=3: one row or column
+    localparam SA0W  = DW + $clog2(N);                    // CHK=3: an unweighted operand sum
 
     // checksum weights (elaboration-time constants)
     function integer wgt;
@@ -104,7 +108,8 @@ module sdc_tile #(
     reg [N*N*DW-1:0] a_r, w_r;
     reg [CW-1:0]     cnt;
     reg              busy, done;
-    reg [CKW-1:0]    p_acc;              // CHK=1 scalar predictor (CKW bits)
+    reg [CKW-1:0]    p_acc;              // CHK=1 scalar predictor; CHK=3 column-weighted predictor (CKW bits)
+    reg [CKW-1:0]    p2_acc;             // CHK=3 row-weighted predictor
     reg [N*AW-1:0]   pr_acc, pc_acc;     // CHK=2 row / column predictors
     reg              alarm_r;
 
@@ -232,6 +237,27 @@ module sdc_tile #(
                 end
         end
     end
+    // CHK=3 actual sums: s3c = sum_j 2^(RB*j) (column j sum), s3r = sum_i 2^(RB*i) (row i sum), mod 2^CKW
+    reg signed [CKW-1:0] s3c, s3r, x3;
+    reg signed [GW-1:0]  g3;
+    integer c3i, c3j;
+    always @* begin
+        s3c = 0; s3r = 0; x3 = 0; g3 = 0;
+        for (c3j = 0; c3j < N; c3j = c3j + 1) begin
+            g3 = 0;
+            for (c3i = 0; c3i < N; c3i = c3i + 1)
+                g3 = g3 + $signed(acc[(c3i*N + c3j)*AW +: AW]);
+            x3 = g3;
+            s3c = s3c + (x3 <<< (RB*c3j));
+        end
+        for (c3i = 0; c3i < N; c3i = c3i + 1) begin
+            g3 = 0;
+            for (c3j = 0; c3j < N; c3j = c3j + 1)
+                g3 = g3 + $signed(acc[(c3i*N + c3j)*AW +: AW]);
+            x3 = g3;
+            s3r = s3r + (x3 <<< (RB*c3i));
+        end
+    end
     reg signed [AW-1:0] s_tot, s_one;
     reg [N*AW-1:0]      rsum_v, csum_v;
     reg                 mismatch;
@@ -255,6 +281,7 @@ module sdc_tile #(
         end
         if (CHK == 0)      mismatch = 1'b0;
         else if (CHK == 1) mismatch = (s_tot1 != $signed(p_acc));
+        else if (CHK == 3) mismatch = (s3c != $signed(p_acc)) || (s3r != $signed(p2_acc));
         else               mismatch = (rsum_v != pr_acc) || (csum_v != pc_acc);
     end
 
@@ -262,10 +289,11 @@ module sdc_tile #(
     // OPT=1 selects column / row k = cnt of the buffers first and sums only that one; OPT=0 sums all K and selects
     reg signed [SAW2-1:0] sa_m, sw_m;
     reg signed [SAW1-1:0] sa1_m, sw1_m, q1;
+    reg signed [SA0W-1:0] sa0_m, sw0_m;
     reg [CW-1:0]          kq;
     integer qi;
     always @* begin
-        sa_m = 0; sw_m = 0; sa1_m = 0; sw1_m = 0; q1 = 0;
+        sa_m = 0; sw_m = 0; sa1_m = 0; sw1_m = 0; q1 = 0; sa0_m = 0; sw0_m = 0;
         kq = (cnt < K) ? cnt : {CW{1'b0}};
         for (qi = 0; qi < N; qi = qi + 1) begin
             sa_m  = sa_m  + wgt(qi) * $signed(a_buf[(qi*K + kq)*DW +: DW]);
@@ -273,24 +301,36 @@ module sdc_tile #(
             q1    = wv(qi);
             sa1_m = sa1_m + q1 * $signed(a_buf[(qi*K + kq)*DW +: DW]);
             sw1_m = sw1_m + q1 * $signed(w_buf[(kq*N + qi)*DW +: DW]);
+            sa0_m = sa0_m + $signed(a_buf[(qi*K + kq)*DW +: DW]);
+            sw0_m = sw0_m + $signed(w_buf[(kq*N + qi)*DW +: DW]);
         end
     end
     wire signed [SAW2-1:0] sa_k  = (OPT != 0) ? sa_m  : sa_v[cnt*SAW2 +: SAW2];
     wire signed [SAW2-1:0] sw_k  = (OPT != 0) ? sw_m  : sw_v[cnt*SAW2 +: SAW2];
     wire signed [SAW1-1:0] sa1_k = (OPT != 0) ? sa1_m : sa1_v[cnt*SAW1 +: SAW1];
     wire signed [SAW1-1:0] sw1_k = (OPT != 0) ? sw1_m : sw1_v[cnt*SAW1 +: SAW1];
-    reg [CKW-1:0]  p_d;
+    reg [CKW-1:0]  p_d, p2_d;
     reg [N*AW-1:0] pr_d, pc_d;
     reg signed [AW-1:0] pt;
     integer pi_, pj_;
     always @* begin
         p_d  = p_acc;
+        p2_d = p2_acc;
         pr_d = pr_acc;
         pc_d = pc_acc;
         pt   = 0;
         if (CHK == 1) begin
             if (start_ok)  p_d = {CKW{1'b0}};
             else if (kv)   p_d = $signed(p_acc) + sa1_k * sw1_k;
+        end
+        if (CHK == 3) begin
+            if (start_ok) begin
+                p_d  = {CKW{1'b0}};
+                p2_d = {CKW{1'b0}};
+            end else if (kv) begin
+                p_d  = $signed(p_acc)  + sa0_m * sw1_m;   // (sum_i a_ik)(sum_j 2^(RB*j) w_kj)
+                p2_d = $signed(p2_acc) + sa1_m * sw0_m;   // (sum_i 2^(RB*i) a_ik)(sum_j w_kj)
+            end
         end
         if (CHK == 2) begin
             if (start_ok) begin
@@ -329,6 +369,7 @@ module sdc_tile #(
             busy <= 1'b0;
             done <= 1'b0;
             p_acc <= {CKW{1'b0}};
+            p2_acc <= {CKW{1'b0}};
             pr_acc <= {N*AW{1'b0}};
             pc_acc <= {N*AW{1'b0}};
             alarm_r <= 1'b0;
@@ -346,6 +387,11 @@ module sdc_tile #(
             if (CHK == 1) begin
                 p_acc   <= `FAPPLY(p_d, fselp[OFF_CHK +: CKW]);
                 alarm_r <= `FAPPLY(alarm_d, fselp[OFF_CHK + CKW]);
+            end
+            if (CHK == 3) begin
+                p_acc   <= `FAPPLY(p_d,  fselp[OFF_CHK +: CKW]);
+                p2_acc  <= `FAPPLY(p2_d, fselp[OFF_CHK + CKW +: CKW]);
+                alarm_r <= `FAPPLY(alarm_d, fselp[OFF_CHK + 2*CKW]);
             end
             if (CHK == 2) begin
                 pr_acc  <= `FAPPLY(pr_d, fselp[OFF_CHK +: N*AW]);

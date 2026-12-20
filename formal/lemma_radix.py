@@ -39,9 +39,10 @@ from sdcbench.config import Cfg   # noqa: E402
 import bitwuzla as bz             # noqa: E402
 
 
-def check(N: int, K: int, DW: int, AW: int, wm: int, mode: str, i: int, j: int, b: int, tlimit_ms: int) -> dict:
+def check(N: int, K: int, DW: int, AW: int, wm: int, mode: str, i: int, j: int, b: int, tlimit_ms: int,
+          dual: bool = False) -> dict:
     """mode 'flip' | 'sa0' | 'sa1'. Register at row i, column j; its suffix is j' = j+1 .. N-1."""
-    c = Cfg(N, K, DW, AW, 1, wm)
+    c = Cfg(N, K, DW, AW, 3 if dual else 1, wm)
     RB, CKW = c.RB, c.CKW
     W = CKW + 2 * DW + 8                       # width of the weighted sum before reduction mod 2^CKW
     tm = bz.TermManager()
@@ -74,19 +75,24 @@ def check(N: int, K: int, DW: int, AW: int, wm: int, mode: str, i: int, j: int, 
         for k in range(nk):
             d = tm.mk_term(bz.Kind.BV_ADD, [d, tm.mk_term(bz.Kind.BV_MUL, [e[k], ext(x[k][m], DW, P)])])
         deltas.append(d)                                               # exact: |d| < 2^(P-1)
-    S = zero(W)
-    for m, d in enumerate(deltas):
-        sh = RB * (i + j + 1 + m)
-        term = tm.mk_term(bz.Kind.BV_SHL, [ext(d, P, W), tm.mk_bv_value(tm.mk_bv_sort(W), sh)])
-        S = tm.mk_term(bz.Kind.BV_ADD, [S, term])
-    S_mod = tm.mk_term(bz.Kind.BV_EXTRACT, [S], [CKW - 1, 0])
+    def wsum(shifts):
+        acc = zero(W)
+        for d, sh in zip(deltas, shifts):
+            term = tm.mk_term(bz.Kind.BV_SHL, [ext(d, P, W), tm.mk_bv_value(tm.mk_bv_sort(W), sh)])
+            acc = tm.mk_term(bz.Kind.BV_ADD, [acc, term])
+        return tm.mk_term(bz.Kind.BV_EXTRACT, [acc], [CKW - 1, 0])
+    if not dual:     # CHK=1: u_i v_j = 2^(RB*(i+j))
+        S_mod = wsum([RB * (i + j + 1 + m) for m in range(L)])
+    else:            # CHK=3: column-weighted check 2^(RB*j') and row-weighted check 2^(RB*i); both must miss
+        S_mod = wsum([RB * (j + 1 + m) for m in range(L)])
+        s.assert_formula(tm.mk_term(bz.Kind.EQUAL, [wsum([RB * i] * L), tm.mk_bv_value(tm.mk_bv_sort(CKW), 0)]))
     some_err = tm.mk_term(bz.Kind.OR, [tm.mk_term(bz.Kind.DISTINCT, [d, zero(P)]) for d in deltas]) if L > 1 else \
         tm.mk_term(bz.Kind.DISTINCT, [deltas[0], zero(P)])
     s.assert_formula(some_err)
     s.assert_formula(tm.mk_term(bz.Kind.EQUAL, [S_mod, tm.mk_bv_value(tm.mk_bv_sort(CKW), 0)]))
     t0 = time.time()
     r = s.check_sat()
-    out = {"N": N, "K": K, "DW": DW, "AW": AW, "WM": wm, "RB": RB, "CKW": CKW, "mode": mode,
+    out = {"N": N, "K": K, "DW": DW, "AW": AW, "CHK": 3 if dual else 1, "WM": wm, "RB": RB, "CKW": CKW, "mode": mode,
            "i": i, "j": j, "bit": b, "result": str(r).split(".")[-1].lower(), "seconds": round(time.time() - t0, 3)}
     if r == bz.Result.SAT:
         val = lambda t: int(s.get_value(t).value(2), 2)
@@ -104,6 +110,7 @@ def main() -> None:
     ap.add_argument("--AW", type=int, default=32)
     ap.add_argument("--tlimit", type=int, default=300)
     ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--dual", action="store_true", help="the CHK=3 dual check instead of the CHK=1 scalar check")
     ap.add_argument("--out", default=str(ROOT / "results/formal/lemma_radix.jsonl"))
     a = ap.parse_args()
     # (wm, mode, expected): the claims, then the controls that must find a cancellation
@@ -126,7 +133,7 @@ def main() -> None:
                         jobs.append((N, K, wm, mode, expect, N - 1, j, b))
     print(f"{len(jobs)} queries", flush=True)
     with open(a.out, "w") as fo, ProcessPoolExecutor(a.jobs) as ex:
-        futs = [(jb, ex.submit(check, jb[0], jb[1], a.DW, a.AW, jb[2], jb[3], jb[5], jb[6], jb[7], a.tlimit * 1000))
+        futs = [(jb, ex.submit(check, jb[0], jb[1], a.DW, a.AW, jb[2], jb[3], jb[5], jb[6], jb[7], a.tlimit * 1000, a.dual))
                 for jb in jobs]
         for jb, f in futs:
             N, K, wm, mode, expect = jb[:5]
@@ -140,8 +147,8 @@ def main() -> None:
     for (N, K, wm, mode, expect), d in sorted(tally.items()):
         if expect == "unsat":
             ok = d["unsat"] == sum(d[k] for k in ("unsat", "sat", "unknown"))
-        else:                       # a control passes if it finds at least one cancellation (needs N >= 3)
-            ok = d["sat"] > 0 if N >= 3 else True
+        else:   # a control passes if it finds a cancellation; that needs N >= 3 (N >= 4 for the dual check)
+            ok = d["sat"] > 0 if N >= (4 if a.dual else 3) else True
         print(f"N={N} K={K} WM={wm} {mode:4s} expect {expect:5s}: unsat {d['unsat']:4d} sat {d['sat']:3d} "
               f"unknown {d['unknown']} max {d['max_s']:.2f}s  {'OK' if ok else 'MISMATCH'}")
     print(f"total {time.time() - t_all:.0f}s")
