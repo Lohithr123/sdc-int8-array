@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 // sdc_layout.vh - layout of the fault-injectable state of sdc_tile.
 //
-// Included INSIDE a module body, after the parameters N, K, DW, AW, CHK exist.
+// Included INSIDE a module body, after the parameters N, K, DW, AW, CHK, WM exist.
 // Shared by the design and by the formal wrapper, so both number fault sites
 // identically. The Python twin (sdcbench/model.py) re-derives the same layout
 // independently, and tests/test_layout.py checks the two against each other.
@@ -23,7 +23,14 @@ localparam SZ_ACC = NPE*AW;
 localparam SZ_ACT = NPE*DW;
 localparam SZ_WGT = NPE*DW;
 localparam SZ_CTL = CW + 2;               // cnt[CW-1:0], busy, done
-localparam SZ_CHK = (CHK == 0) ? 0 : (CHK == 1) ? (AW + 1) : (2*N*AW + 1);
+// scalar-checker weights 2^(RB*i) for WM >= 2 and the headroom they need (CKX bits)
+//   WM 2: RB = 1             powers of two
+//   WM 3: RB = DW            radix above one operand: no single-cycle operand error can cancel
+//   WM 4: RB = DW + clog2K   radix above K operands: no persistent operand error can cancel
+localparam RB     = (WM == 2) ? 1 : (WM == 3) ? DW : (WM == 4) ? DW + $clog2(K) : 0;
+localparam CKX    = (CHK == 1 && WM >= 2) ? 2*RB*(N - 1) : 0;
+localparam CKW    = AW + CKX;             // CHK=1 predictor / actual-sum width
+localparam SZ_CHK = (CHK == 0) ? 0 : (CHK == 1) ? (CKW + 1) : (2*N*AW + 1);
 localparam OFF_ACC = 0;
 localparam OFF_ACT = OFF_ACC + SZ_ACC;
 localparam OFF_WGT = OFF_ACT + SZ_ACT;

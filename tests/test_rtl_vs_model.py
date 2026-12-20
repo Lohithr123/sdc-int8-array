@@ -6,8 +6,10 @@ from sdcbench.config import Cfg
 from sdcbench.model import run_tile
 from conftest import rand_data
 
-EXHAUSTIVE = [Cfg(2, 2, 2, 4, 1, 0), Cfg(2, 2, 2, 4, 2, 1), Cfg(2, 3, 3, 6, 2, 0), Cfg(3, 2, 2, 4, 1, 1)]
-SAMPLED = [Cfg(4, 4, 8, 32, 0, 0), Cfg(4, 4, 8, 32, 1, 0), Cfg(4, 4, 8, 32, 2, 1), Cfg(3, 5, 4, 8, 2, 0)]
+EXHAUSTIVE = [Cfg(2, 2, 2, 4, 1, 0), Cfg(2, 2, 2, 4, 2, 1), Cfg(2, 3, 3, 6, 2, 0), Cfg(3, 2, 2, 4, 1, 1),
+              Cfg(3, 2, 2, 5, 1, 2), Cfg(3, 2, 2, 5, 1, 3), Cfg(3, 2, 2, 5, 1, 4)]
+SAMPLED = [Cfg(4, 4, 8, 32, 0, 0), Cfg(4, 4, 8, 32, 1, 0), Cfg(4, 4, 8, 32, 2, 1), Cfg(3, 5, 4, 8, 2, 0),
+           Cfg(4, 4, 8, 32, 1, 2), Cfg(4, 4, 8, 32, 1, 3), Cfg(4, 4, 8, 32, 1, 4)]
 
 
 def compare(cfg, sim, A, W, mode, site, cyc):

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import glob
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -38,9 +39,9 @@ def boot_ci(per_sample: np.ndarray, rng, B=2000):
 
 
 def tile_table() -> pd.DataFrame:
-    rng = np.random.default_rng(1)
     rows = []
     for f in sorted(glob.glob(str(ROOT / "results/campaign/tile_*.npz"))):
+        rng = np.random.default_rng([1, zlib.crc32(Path(f).name.encode())])   # per file: adding files changes no other interval
         z = np.load(f, allow_pickle=False)
         N, K, DW, AW, CHK, WM = (int(v) for v in z["cfg"])
         T = K + 2 * N - 2

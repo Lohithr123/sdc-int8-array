@@ -36,7 +36,13 @@ def manifest(extra: dict):
     OUT.mkdir(exist_ok=True)
     p = OUT / "manifest.json"
     m = json.loads(p.read_text()) if p.exists() else {}
-    m.setdefault("runs", {}).update(extra)
+    runs = m.setdefault("runs", {})
+    for k, v in extra.items():                       # merge per-file records: a resumed run keeps earlier ones
+        if k in runs and isinstance(v, dict) and "files" in v:
+            runs[k].setdefault("files", {}).update(v["files"])
+            runs[k].update({kk: vv for kk, vv in v.items() if kk != "files"})
+        else:
+            runs[k] = v
     m["python"] = platform.python_version()
     m["numpy"] = np.__version__
     p.write_text(json.dumps(m, indent=1, sort_keys=True))
@@ -57,7 +63,10 @@ def real_tiles(cfg: Cfg, n: int, rng) -> tuple[np.ndarray, np.ndarray]:
 
 def tile_campaigns(quick: bool):
     cfgs = [Cfg(4, 4, 8, 32, 0, 0), Cfg(4, 4, 8, 32, 1, 0), Cfg(4, 4, 8, 32, 1, 1), Cfg(4, 4, 8, 32, 2, 0),
-            Cfg(2, 4, 8, 32, 1, 0), Cfg(3, 4, 8, 32, 1, 0), Cfg(8, 4, 8, 32, 1, 0), Cfg(8, 4, 8, 32, 2, 0)]
+            Cfg(2, 4, 8, 32, 1, 0), Cfg(3, 4, 8, 32, 1, 0), Cfg(8, 4, 8, 32, 1, 0), Cfg(8, 4, 8, 32, 2, 0),
+            # week 2: wide-weight scalar checkers
+            Cfg(4, 4, 8, 32, 1, 2), Cfg(4, 4, 8, 32, 1, 3), Cfg(4, 4, 8, 32, 1, 4),
+            Cfg(3, 4, 8, 32, 1, 3), Cfg(3, 4, 8, 32, 1, 4), Cfg(8, 4, 8, 32, 1, 3), Cfg(8, 4, 8, 32, 1, 4)]
     nd = {"uniform": 40 if quick else 400, "real": 40 if quick else 400}
     (OUT / "campaign").mkdir(parents=True, exist_ok=True)
     info = {}

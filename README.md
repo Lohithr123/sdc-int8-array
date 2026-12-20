@@ -32,14 +32,14 @@ catch it earlier and more cheaply, but random fault-injection only *samples* fau
 
 | Path | Contents |
 |---|---|
-| `rtl/` | `sdc_tile`: N x N output-stationary tile, signed DW-bit operands, wrapping AW-bit accumulators, a fault-injection hook on every register bit, three checker variants (none, light scalar, full row+column) |
+| `rtl/` | `sdc_tile`: N x N output-stationary tile, signed DW-bit operands, wrapping AW-bit accumulators, a fault-injection hook on every register bit, checker variants: none, light scalar (equal, odd, power-of-two and radix weights), full row+column |
 | `sdcbench/` | Independent cycle-accurate Python model, Verilator batch-harness driver, fault-campaign runner, small INT8 MLP (scikit-learn digits) run tile by tile on the RTL |
 | `sim/harness.cpp` | Verilator batch harness |
 | `formal/` | yosys to SMT2 to bounded model checking (Bitwuzla); every counter-example replayed in the model and the RTL; exhaustive cross-check at tiny widths |
 | `analysis/summarize.py` | Aggregation, Wilson and bootstrap intervals, summary tables |
 | `tests/` | pytest suite: layout, fault-free equivalence, RTL against model under faults, ABFT properties, network |
 | `results/` | Raw campaign data, formal results, summary CSVs |
-| `docs/` | [`THREAT_MODEL.md`](docs/THREAT_MODEL.md), [`STATUS.md`](docs/STATUS.md), [`PLAN.md`](docs/PLAN.md), [`PRIOR_ART.md`](docs/PRIOR_ART.md), figures |
+| `docs/` | [`THREAT_MODEL.md`](docs/THREAT_MODEL.md), [`STATUS.md`](docs/STATUS.md), [`PLAN.md`](docs/PLAN.md), [`PRIOR_ART.md`](docs/PRIOR_ART.md), [`WEIGHTED_CHECKER.md`](docs/WEIGHTED_CHECKER.md), figures |
 | `flow/sg13g2/` | Open-source ASIC flow configuration for IHP SG13G2 (untested stub) |
 
 ## Quick start
@@ -51,7 +51,7 @@ python3 -m venv venv && . venv/bin/activate
 pip install -r requirements.txt
 bash tools/make_shims.sh venv/shim        # yosys / smtbmc wrappers for the YoWASP packages
 export SDC_TOOLS=$PWD/venv/shim
-make test                                  # 44 tests; a few minutes, mostly building the Verilator models
+make test                                  # 70 tests; a few minutes, mostly building the Verilator models
 make formal-tiny crosscheck                # bounded proofs and the exhaustive check at tiny widths
 make campaigns                             # regenerates results/ (long; try make campaigns-quick first)
 ```
@@ -65,6 +65,10 @@ Details, confidence intervals and limits are in [`docs/STATUS.md`](docs/STATUS.m
 - The full row+column checker produced no silent corruption from accumulator, activation, weight or checker-state faults inside the
   compute window, in every campaign and in the bounded proofs at tiny widths.
 - The light scalar checker is blind to some activation and weight pipeline-register faults once N >= 3.
+- Week 2: weighting the scalar check by powers of two does not remove that blind spot. Radix weights 2^(DW*i) remove it for
+  single-cycle flips, and 2^((DW+clog2 K)i) also for stuck-at faults, by an argument for all array sizes and widths, at the
+  price of a wider checker. The formal runs find the escapes but do not yet prove the closures; see
+  [`docs/WEIGHTED_CHECKER.md`](docs/WEIGHTED_CHECKER.md).
 - Faults in the control logic (counter, done flag) give silent corruption or a hang under every checker; the sequencer here is not hardened.
 - In the unprotected network run, low accumulator bits were masked by the model while high bits often changed the predicted label.
 

@@ -11,6 +11,13 @@
 // CHK = 1  "light" ABFT: one scalar check  sum_ij u_i v_j C_ij == (u'A)(Wv)
 // CHK = 2  "full"  ABFT: per-row and per-column checks (Huang-Abraham style)
 // WM  = 0  checksum weights u_i = v_j = 1;   WM = 1: u_i = 2i+1, v_j = 2j+1
+// WM  = 2  (CHK=1 only) power-of-two weights u_i = 2^i, v_j = 2^j, checker CKW = AW + 2(N-1) bits
+// WM  = 3  (CHK=1 only) radix weights u_i = 2^(DW*i), v_j = 2^(DW*j),
+//          checker CKW = AW + 2*DW*(N-1) bits. Requires that no accumulator overflows AW
+//          in a fault-free run (true for AW >= 2*DW + clog2(K) + 1).
+// WM  = 4  (CHK=1 only) radix weights 2^(RB*i), RB = DW + clog2(K), checker CKW = AW + 2*RB*(N-1)
+//          bits; same no-overflow condition. Also closes persistent (stuck-at) operand-register faults.
+//          See docs/WEIGHTED_CHECKER.md for the argument.
 // FI  = 1  compile the fault-injection hooks (simulation, formal)
 // FI  = 0  strip them (synthesis)
 //
@@ -55,6 +62,15 @@ module sdc_tile #(
         input integer x;
         begin wgt = (WM == 0) ? 1 : (2*x + 1); end
     endfunction
+    // CKW-bit weights of the scalar (CHK=1) checker
+    function [CKW-1:0] wv;
+        input integer x;
+        begin
+            if (WM == 0)      wv = 1;
+            else if (WM == 1) wv = 2*x + 1;
+            else              wv = {{(CKW-1){1'b0}}, 1'b1} << (RB*x);
+        end
+    endfunction
 
     // ---------------- fault selection: one-hot over all sites ----------------
     wire [NSITES-1:0] fsel;
@@ -66,7 +82,7 @@ module sdc_tile #(
         end
     endgenerate
     // padded copy so the mode-dependent checker slices below always exist
-    localparam PADW = 2*N*AW + AW + 2;
+    localparam PADW = 2*N*AW + CKW + 2;
     wire [NSITES+PADW-1:0] fselp = {{PADW{1'b0}}, fsel};
 `define FAPPLY(D, S) ((fi_mode == 2'd0) ? ((D) ^ (S)) : (fi_mode == 2'd1) ? ((D) & ~(S)) : ((D) | (S)))
 
@@ -77,7 +93,7 @@ module sdc_tile #(
     reg [N*N*DW-1:0] a_r, w_r;
     reg [CW-1:0]     cnt;
     reg              busy, done;
-    reg [AW-1:0]     p_acc;              // CHK=1 scalar predictor
+    reg [CKW-1:0]    p_acc;              // CHK=1 scalar predictor (CKW bits)
     reg [N*AW-1:0]   pr_acc, pc_acc;     // CHK=2 row / column predictors
     reg              alarm_r;
 
@@ -152,7 +168,44 @@ module sdc_tile #(
         end
     end
 
+    //   CHK=1 versions at CKW bits with the wv() weights
+    reg [K*CKW-1:0] sa1_v, sw1_v;
+    reg signed [CKW-1:0] t1, wq, xq;
+    integer i1, j1, k1;
+    always @* begin
+        sa1_v = {K*CKW{1'b0}};
+        sw1_v = {K*CKW{1'b0}};
+        t1 = 0; wq = 0; xq = 0;
+        for (k1 = 0; k1 < K; k1 = k1 + 1) begin
+            t1 = 0;
+            for (i1 = 0; i1 < N; i1 = i1 + 1) begin
+                wq = wv(i1);
+                xq = $signed(a_buf[(i1*K + k1)*DW +: DW]);
+                t1 = t1 + wq * xq;
+            end
+            sa1_v[k1*CKW +: CKW] = t1;
+            t1 = 0;
+            for (j1 = 0; j1 < N; j1 = j1 + 1) begin
+                wq = wv(j1);
+                xq = $signed(w_buf[(k1*N + j1)*DW +: DW]);
+                t1 = t1 + wq * xq;
+            end
+            sw1_v[k1*CKW +: CKW] = t1;
+        end
+    end
+
     // ---------------- ABFT actual sums (from the accumulators) and mismatch ----------------
+    reg signed [CKW-1:0] s_tot1, wq2, xq2;
+    integer ai1, aj1;
+    always @* begin
+        s_tot1 = 0; wq2 = 0; xq2 = 0;
+        for (ai1 = 0; ai1 < N; ai1 = ai1 + 1)
+            for (aj1 = 0; aj1 < N; aj1 = aj1 + 1) begin
+                wq2 = wv(ai1) * wv(aj1);
+                xq2 = $signed(acc[(ai1*N + aj1)*AW +: AW]);
+                s_tot1 = s_tot1 + wq2 * xq2;
+            end
+    end
     reg signed [AW-1:0] s_tot, s_one;
     reg [N*AW-1:0]      rsum_v, csum_v;
     reg                 mismatch;
@@ -175,14 +228,16 @@ module sdc_tile #(
             csum_v[mj*AW +: AW] = s_one;
         end
         if (CHK == 0)      mismatch = 1'b0;
-        else if (CHK == 1) mismatch = (s_tot != $signed(p_acc));
+        else if (CHK == 1) mismatch = (s_tot1 != $signed(p_acc));
         else               mismatch = (rsum_v != pr_acc) || (csum_v != pc_acc);
     end
 
     // ---------------- predictor next-state (checker "MAC lanes") ----------------
     wire signed [AW-1:0] sa_k = sa_v[cnt*AW +: AW];
     wire signed [AW-1:0] sw_k = sw_v[cnt*AW +: AW];
-    reg [AW-1:0]   p_d;
+    wire signed [CKW-1:0] sa1_k = sa1_v[cnt*CKW +: CKW];
+    wire signed [CKW-1:0] sw1_k = sw1_v[cnt*CKW +: CKW];
+    reg [CKW-1:0]  p_d;
     reg [N*AW-1:0] pr_d, pc_d;
     reg signed [AW-1:0] pt;
     integer pi_, pj_;
@@ -192,8 +247,8 @@ module sdc_tile #(
         pc_d = pc_acc;
         pt   = 0;
         if (CHK == 1) begin
-            if (start_ok)  p_d = {AW{1'b0}};
-            else if (kv)   p_d = $signed(p_acc) + sa_k * sw_k;
+            if (start_ok)  p_d = {CKW{1'b0}};
+            else if (kv)   p_d = $signed(p_acc) + sa1_k * sw1_k;
         end
         if (CHK == 2) begin
             if (start_ok) begin
@@ -231,7 +286,7 @@ module sdc_tile #(
             cnt <= {CW{1'b0}};
             busy <= 1'b0;
             done <= 1'b0;
-            p_acc <= {AW{1'b0}};
+            p_acc <= {CKW{1'b0}};
             pr_acc <= {N*AW{1'b0}};
             pc_acc <= {N*AW{1'b0}};
             alarm_r <= 1'b0;
@@ -247,8 +302,8 @@ module sdc_tile #(
             busy <= ctl_f[CW];
             done <= ctl_f[CW+1];
             if (CHK == 1) begin
-                p_acc   <= `FAPPLY(p_d, fselp[OFF_CHK +: AW]);
-                alarm_r <= `FAPPLY(alarm_d, fselp[OFF_CHK + AW]);
+                p_acc   <= `FAPPLY(p_d, fselp[OFF_CHK +: CKW]);
+                alarm_r <= `FAPPLY(alarm_d, fselp[OFF_CHK + CKW]);
             end
             if (CHK == 2) begin
                 pr_acc  <= `FAPPLY(pr_d, fselp[OFF_CHK +: N*AW]);

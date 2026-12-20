@@ -65,7 +65,8 @@ class Tile:
         m = (1 << c.AW) - 1
         acc = self.acc
         if c.CHK == 1:
-            tot = sum(c.weight(i) * c.weight(j) * sx(acc[i][j], c.AW) for i in range(c.N) for j in range(c.N)) & m
+            mk = (1 << c.CKW) - 1
+            tot = sum(c.wv(i) * c.wv(j) * sx(acc[i][j], c.AW) for i in range(c.N) for j in range(c.N)) & mk
             return int(tot != self.p_acc)
         rs = [sum(c.weight(j) * sx(acc[i][j], c.AW) for j in range(c.N)) & m for i in range(c.N)]
         cs = [sum(c.weight(i) * sx(acc[i][j], c.AW) for i in range(c.N)) & m for j in range(c.N)]
@@ -110,10 +111,13 @@ class Tile:
         if c.CHK != 0:
             sa, sw = self._sums()
             if c.CHK == 1:
+                CKW = c.CKW
                 if start_ok:
                     p_d = 0
                 elif kv:
-                    p_d = (sx(self.p_acc, AW) + sx(sa[cnt], AW) * sx(sw[cnt], AW)) & mA
+                    s1a = sum(c.wv(i) * self.a_buf[i][cnt] for i in range(N))
+                    s1w = sum(c.wv(j) * self.w_buf[cnt][j] for j in range(N))
+                    p_d = (sx(self.p_acc, CKW) + sx(s1a, CKW) * sx(s1w, CKW)) & ((1 << CKW) - 1)
             else:
                 if start_ok:
                     pr_d = [0] * N

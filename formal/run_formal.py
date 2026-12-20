@@ -216,6 +216,8 @@ def suites() -> dict:
     S["mid"] = mk([(2, 2, 3, 6)], [(1, 0), (2, 0)])
     S["wide"] = mk([(2, 2, 8, 32), (3, 3, 8, 32)], [(1, 0), (1, 1), (2, 0)])
     S["int8"] = mk([(4, 4, 8, 32)], [(1, 1), (2, 0)])
+    # week 2: wide-weight scalar checks. AW=5 >= 2*DW + clog2(K) + 1, so no fault-free wrap.
+    S["weighted"] = mk([(3, 2, 2, 5)], [(1, 2), (1, 3), (1, 4)])
     return S
 
 

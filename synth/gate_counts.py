@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Technology-independent area proxy: yosys `synth; stat` of sdc_tile with FI=0 for CHK = 0, 1, 2.
+"""Technology-independent area proxy: yosys `synth; stat` of sdc_tile with FI=0 for CHK = 0, 1 (WM 0..4), 2.
 Not a layout or timing result; only a relative cost of the checkers (cells and estimated $-cell bits)."""
 import os, re, shutil, subprocess, sys
 from pathlib import Path
@@ -16,7 +16,7 @@ for f in ("sdc_tile.v", "sdc_layout.vh"):
     shutil.copy(ROOT / "rtl" / f, work / f)
 N, K, DW, AW = (int(x) for x in (sys.argv[1:5] if len(sys.argv) >= 5 else (4, 4, 8, 32)))
 rows = []
-for chk, wm in ((0, 0), (1, 0), (1, 1), (2, 0)):
+for chk, wm in ((0, 0), (1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (2, 0)):
     script = (f"read_verilog -I. sdc_tile.v\nchparam -set N {N} -set K {K} -set DW {DW} -set AW {AW} -set CHK {chk} -set WM {wm} -set FI 0 sdc_tile\n"
               f"synth -top sdc_tile -flatten\ntee -o stat_{chk}{wm}.txt stat\n")
     (work / "s.ys").write_text(script)

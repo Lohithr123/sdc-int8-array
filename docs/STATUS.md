@@ -7,13 +7,14 @@ are under `results/`. Nothing has been reviewed by anyone outside the repository
 
 | Item | Result |
 |---|---|
-| Unit and property tests (`make test`) | 44 passed, also on a fresh copy of the tree without build products (165 s, 2 cores) |
+| Unit and property tests (`make test`) | 70 passed (44 from week 1, 26 for the weighted checkers), 381 s on 2 cores |
 | Python model against Verilator RTL, random faults | 17,500 faults over 7 configurations, 0 mismatches |
-| Tile campaign | 16 result files, 384,964 fault points, 69,515,200 simulations (`results/manifest.json`) |
+| Tile campaign (week 1) | 16 result files, 384,964 fault points, 69,515,200 simulations (`results/manifest.json`) |
 | Application campaign | 4,000 transient flips and 400 permanent stuck-ats for each of three checker variants, on a 64-32-10 INT8 MLP (digits, 360 test images) |
 | Bounded formal runs (`results/formal/results.jsonl`, an append-only log: the last entry per job counts; five early liveness jobs logged ERROR before a fix and were rerun) | 195 distinct jobs: N=2: 91 PASS, 29 FAIL; N=3: 45 PASS, 24 FAIL, 6 TIMEOUT |
 | Exhaustive cross-check, N=2, K=2, DW=2, AW=4 (all 2^16 operand pairs) | 120 cells compared with the formal verdicts: 91 PASS and 29 FAIL, 0 disagreements |
 | Counterexample replay | 45 safety FAILs replayed as SDC in both the Python model and the RTL; 8 FAIL entries carry no replay record |
+| Week 2: weighted scalar checkers (`docs/WEIGHTED_CHECKER.md`) | Formal `results/formal/weighted.jsonl`, 75 jobs at (3,2,2,5): 36 PASS, 22 FAIL, 17 TIMEOUT; all 19 safety FAILs replayed. Tile campaign: 14 more files at N=3, 4 and 8, 62,486,400 simulations; the run times of 10 of them were lost when the machine restarted (`results/manifest.json` has `null`) |
 
 ## Results
 
@@ -25,11 +26,14 @@ Share of fault points that gave wrong output with no alarm:
 | Checker | ACC | ACT | WGT | CTL | CHK |
 |---|---|---|---|---|---|
 | none | 1.0 | 0.29944 | 0.29981 | 0.49921 | n/a |
-| scalar, equal weights | 0.0 | 0.00031 (0.00006-0.00062) | 0.00050 (0.00019-0.00087) | 0.14992 | 0.0 |
-| scalar, odd weights | 0.0 | 0.0 | 0.00006 (0-0.00019) | 0.15 | 0.0 |
+| scalar, equal weights | 0.0 | 0.00031 (0.00006-0.00062) | 0.00050 (0.00019-0.00088) | 0.14992 | 0.0 |
+| scalar, odd weights | 0.0 | 0.0 | 0.00006 (0-0.00025) | 0.15 | 0.0 |
+| scalar, powers of two (WM=2) | 0.0 | 0.00050 (0.00019-0.00088) | 0.00050 (0.00019-0.00094) | 0.14992 | 0.0 |
+| scalar, radix 2^DW (WM=3) | 0.0 | 0.0 | 0.0 | 0.14988 | 0.0 |
+| scalar, radix 2^(DW+clog2 K) (WM=4) | 0.0 | 0.0 | 0.0 | 0.14971 | 0.0 |
 | row + column | 0.0 | 0.0 | 0.0 | 0.14979 | 0.0 |
 
-Brackets are 95 % intervals as written by `analysis/summarize.py`. ACC, ACT, WGT, CTL, CHK are the register classes in `docs/THREAT_MODEL.md`.
+Brackets are 95 % intervals as written by `analysis/summarize.py`. Since week 2 the bootstrap is seeded per campaign file, so adding files no longer moves other intervals; two upper bounds above moved by that change (0.00087 to 0.00088, 0.00019 to 0.00025). ACC, ACT, WGT, CTL, CHK are the register classes in `docs/THREAT_MODEL.md`.
 
 **Register bits with at least one silent case, scalar checker, equal weights, compute-window flips** (`docs/figures/fig_blindspot_sites.png`):
 
@@ -81,8 +85,12 @@ only was run) PASSES every compute-window ACC, ACT, WGT and CHK cell. Six scalar
 - **Control logic.** Not hardened. The control-fault rows above are a property of this sequencer, not of ABFT.
 - **Model.** A tiny MLP on the digits dataset. Nothing here says how a transformer or a large CNN behaves.
 - **Blind-spot rate.** Rare on random data (about 3 in 10,000 flips at N=4), so a rate estimated from few samples is uncertain; the site counts above are more reliable than the rates.
-- **Area.** The checker cell counts below are from a generic yosys synthesis of the unoptimised reference checker, not a cost claim for ABFT. Cell counts for N=4, K=4, DW=8,
-  AW=32: no checker 17,782; scalar equal weights 23,411 (+31.7 %); scalar odd weights 29,357 (+65.1 %); row+column 31,947 (+79.7 %).
+- **Area.** The checker cell counts are from a generic yosys synthesis of the unoptimised reference checker, not a cost claim for ABFT. Cell counts for N=4, K=4, DW=8,
+  AW=32 with the week-2 RTL (`results/summary/gate_counts_n4.txt`): no checker 17,315; scalar equal weights 23,010 (+32.9 %); scalar odd weights 30,770 (+77.7 %);
+  WM=2 24,081 (+39.1 %); WM=3 35,223 (+103.4 %); WM=4 39,141 (+126.1 %); row+column 31,950 (+84.5 %). The unchanged no-checker logic gave 17,782 cells with the
+  week-1 RTL, so differences of a few per cent are noise of the flow. The radix checkers compute at full checker width; a sized version has not been built.
+- **Weighted checkers.** The closures claimed for WM=3 (single-cycle operand flips) and WM=4 (also stuck-at) rest on the argument in `docs/WEIGHTED_CHECKER.md` and on
+  simulation. The bounded formal runs found every predicted escape but timed out on every job where the argument predicts PASS.
 - **Untested.** `flow/sg13g2/` (the ORFS configuration for IHP SG13G2) and `.github/workflows/ci.yml` have never been run.
 - **Literature.** `docs/PRIOR_ART.md` lists every entry as not read in full. No novelty claim should be made until the papers are read and the check is repeated.
 - **Licence.** MIT (see `LICENSE`).

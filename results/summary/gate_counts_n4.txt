@@ -1,0 +1,8 @@
+N=4 K=4 DW=8 AW=32  (yosys generic cells after `synth -flatten`; FI=0)
+CHK=0 WM=0:   17315 cells     +0.0% vs CHK=0
+CHK=1 WM=0:   23010 cells    +32.9% vs CHK=0
+CHK=1 WM=1:   30770 cells    +77.7% vs CHK=0
+CHK=1 WM=2:   24081 cells    +39.1% vs CHK=0
+CHK=1 WM=3:   35223 cells   +103.4% vs CHK=0
+CHK=1 WM=4:   39141 cells   +126.1% vs CHK=0
+CHK=2 WM=0:   31950 cells    +84.5% vs CHK=0

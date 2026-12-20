@@ -24,7 +24,7 @@ class Cfg:
     DW: int = 8         # operand width (signed)
     AW: int = 32        # accumulator width (signed, wrapping)
     CHK: int = 2        # 0 none, 1 light scalar ABFT, 2 full row+column ABFT
-    WM: int = 0         # checksum weights: 0 ones, 1 odd weights 2i+1
+    WM: int = 0         # checksum weights: 0 ones, 1 odd 2i+1, 2 powers of two 2^i, 3 radix 2^(DW*i), 4 radix 2^((DW+clog2 K)i)
 
     def __post_init__(self):
         if self.AW < 2 * self.DW:
@@ -33,6 +33,10 @@ class Cfg:
             raise ValueError("the simulation harness supports AW <= 32")
         if self.DW > 16:
             raise ValueError("the simulation harness supports DW <= 16")
+        if self.WM not in (0, 1, 2, 3, 4):
+            raise ValueError("WM must be 0..4")
+        if self.WM >= 2 and self.CHK != 1:
+            raise ValueError("WM 2..4 are defined for the scalar checker (CHK=1) only")
 
     # ---- derived layout (mirror of rtl/sdc_layout.vh) ----
     @property
@@ -48,9 +52,29 @@ class Cfg:
         return self.T + 4
 
     @property
+    def CKW(self) -> int:
+        """width of the scalar (CHK=1) checker: AW plus headroom for wide weights"""
+        if self.CHK == 1 and self.WM >= 2:
+            return self.AW + 2 * self.RB * (self.N - 1)
+        return self.AW
+
+    @property
+    def RB(self) -> int:
+        """log2 of the radix of the wide scalar-checker weights (WM 2..4; 0 otherwise)"""
+        return {2: 1, 3: self.DW, 4: self.DW + clog2(self.K)}.get(self.WM, 0)
+
+    def wv(self, x: int) -> int:
+        """scalar-checker weight of row/column x"""
+        if self.WM == 0:
+            return 1
+        if self.WM == 1:
+            return 2 * x + 1
+        return 1 << (self.RB * x)
+
+    @property
     def sizes(self) -> dict:
         n, dw, aw = self.N, self.DW, self.AW
-        chk = 0 if self.CHK == 0 else (aw + 1 if self.CHK == 1 else 2 * n * aw + 1)
+        chk = 0 if self.CHK == 0 else (self.CKW + 1 if self.CHK == 1 else 2 * n * aw + 1)
         return {"ACC": n * n * aw, "ACT": n * n * dw, "WGT": n * n * dw, "CTL": self.CW + 2, "CHK": chk}
 
     @property
@@ -96,7 +120,7 @@ class Cfg:
             return c, ("busy" if r == self.CW else "done"), 0
         # CHK
         if self.CHK == 1:
-            return (c, "p_acc", r) if r < aw else (c, "alarm_r", 0)
+            return (c, "p_acc", r) if r < self.CKW else (c, "alarm_r", 0)
         if r < n * aw:
             e, b = divmod(r, aw)
             return c, f"pr_acc[{e}]", b
