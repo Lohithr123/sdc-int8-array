@@ -26,16 +26,19 @@ from pathlib import Path
 TOP = "sdc_tile_fv"
 
 
-def make_model(params: dict, rtl_dir: Path, fv_dir: Path, wdir: Path, yosys: list[str]) -> Path:
+def make_model(params: dict, rtl_dir: Path, fv_dir: Path, wdir: Path, yosys: list[str],
+               top: str = TOP, wrapper: str = "sdc_tile_fv.v", extra: tuple = (), defines: tuple = ()) -> Path:
     """yosys (a WASI build here) only sees its working directory, so the sources are copied in."""
     wdir.mkdir(parents=True, exist_ok=True)
-    for f in (rtl_dir / "sdc_tile.v", rtl_dir / "sdc_layout.vh", fv_dir / "sdc_tile_fv.v"):
-        shutil.copy(f, wdir / f.name)
+    for f in (rtl_dir / "sdc_tile.v", rtl_dir / "sdc_layout.vh", fv_dir / wrapper, *extra):
+        shutil.copy(f, wdir / Path(f).name)
+    pre = "".join(f"read_verilog -formal {Path(f).name}\n" for f in extra)
+    dfl = "".join(f" -D{d}" for d in defines)
     ps = " ".join(f"-set {k} {v}" for k, v in params.items())
-    ys = f"""read_verilog -formal -I. sdc_tile.v
-read_verilog -formal -I. sdc_tile_fv.v
-chparam {ps} {TOP}
-prep -top {TOP}
+    ys = f"""{pre}read_verilog -formal{dfl} -I. sdc_tile.v
+read_verilog -formal -I. {wrapper}
+chparam {ps} {top}
+prep -top {top}
 flatten
 memory_map
 opt_clean
@@ -51,13 +54,15 @@ write_smt2 -stbv -wires model.smt2
     return wdir / "model.smt2"
 
 
-def unroll(model: str, depth: int, names=("a_flat", "w_flat", "fidx", "fcyc")) -> str:
+def unroll(model: str, depth: int, names=("a_flat", "w_flat", "fidx", "fcyc"), top: str = TOP) -> str:
+    TOP = top
     s = [model]
     for k in range(depth):
         s.append(f"(declare-const s{k} |{TOP}_s|)")
     s.append(f"(assert (|{TOP}_i| s0))")
     for k in range(depth):
         s.append(f"(assert (|{TOP}_u| s{k}))")
+        s.append(f"(assert (|{TOP}_h| s{k}))")      # hierarchy: binds the state of non-flattened cells
     for k in range(depth - 1):
         s.append(f"(assert (|{TOP}_t| s{k} s{k + 1}))")
     s.append("(assert (or " + " ".join(f"(not (|{TOP}_a| s{k}))" for k in range(depth)) + "))")

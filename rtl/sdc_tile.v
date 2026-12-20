@@ -139,7 +139,9 @@ module sdc_tile #(
                     assign wi = w_r[((gi - 1)*N + gj)*DW +: DW];
                 end
                 wire signed [AW-1:0] accq = acc[(gi*N + gj)*AW +: AW];
-                wire signed [AW-1:0] accn = accq + ai * wi;
+                wire signed [2*DW-1:0] prod;          // exact product (sdc_mul below)
+                sdc_mul #(.W(DW)) u_mul (.a(ai), .b(wi), .p(prod));
+                wire signed [AW-1:0] accn = accq + prod;
                 assign acc_d[(gi*N + gj)*AW +: AW] = start_ok ? {AW{1'b0}} : en ? accn : accq;
                 assign a_d  [(gi*N + gj)*DW +: DW] = start_ok ? {DW{1'b0}} : en ? ai   : a_r[(gi*N + gj)*DW +: DW];
                 assign w_d  [(gi*N + gj)*DW +: DW] = start_ok ? {DW{1'b0}} : en ? wi   : w_r[(gi*N + gj)*DW +: DW];
@@ -319,4 +321,17 @@ module sdc_tile #(
     assign c_flat  = acc;
 `undef FAPPLY
 endmodule
+// PE multiplier, a module of its own so that formal/run_errform.py can replace it with an arbitrary
+// function (it writes formal/work/errform/sdc_mul_uf_DW*.v). Same logic as `ai * wi` at width AW >= 2*DW.
+`ifndef SDC_MUL_UF
+/* verilator lint_off DECLFILENAME */
+module sdc_mul #(parameter W = 8) (
+    input  wire signed [W-1:0]   a,
+    input  wire signed [W-1:0]   b,
+    output wire signed [2*W-1:0] p
+);
+    assign p = a * b;
+endmodule
+/* verilator lint_on DECLFILENAME */
+`endif
 `default_nettype wire

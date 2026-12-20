@@ -14,6 +14,7 @@ are under `results/`. Nothing has been reviewed by anyone outside the repository
 | Bounded formal runs (`results/formal/results.jsonl`, an append-only log: the last entry per job counts; five early liveness jobs logged ERROR before a fix and were rerun) | 195 distinct jobs: N=2: 91 PASS, 29 FAIL; N=3: 45 PASS, 24 FAIL, 6 TIMEOUT |
 | Exhaustive cross-check, N=2, K=2, DW=2, AW=4 (all 2^16 operand pairs) | 120 cells compared with the formal verdicts: 91 PASS and 29 FAIL, 0 disagreements |
 | Counterexample replay | 45 safety FAILs replayed as SDC in both the Python model and the RTL; 8 FAIL entries carry no replay record |
+| Week 3: full-width proof (`docs/FORMAL_PROOF.md`) | Error-form lemma at N=4, K=4, DW=8, AW=32: 96 of 96 register-level queries proved (`results/formal/errform.jsonl`). Radix lemma at DW=8, AW=32, N up to 8, K up to 16: 1,040 of 1,040 proved, 216 of 216 controls found the expected cancellation (`results/formal/lemma_radix.jsonl`) |
 | Week 2: weighted scalar checkers (`docs/WEIGHTED_CHECKER.md`) | Formal `results/formal/weighted.jsonl`, 75 jobs at (3,2,2,5): 36 PASS, 22 FAIL, 17 TIMEOUT; all 19 safety FAILs replayed. Tile campaign: 14 more files at N=3, 4 and 8, 62,486,400 simulations; the run times of 10 of them were lost when the machine restarted (`results/manifest.json` has `null`) |
 
 ## Results
@@ -89,9 +90,10 @@ only was run) PASSES every compute-window ACC, ACT, WGT and CHK cell. Six scalar
   AW=32 with the week-2 RTL (`results/summary/gate_counts_n4.txt`): no checker 17,315; scalar equal weights 23,010 (+32.9 %); scalar odd weights 30,770 (+77.7 %);
   WM=2 24,081 (+39.1 %); WM=3 35,223 (+103.4 %); WM=4 39,141 (+126.1 %); row+column 31,950 (+84.5 %). The unchanged no-checker logic gave 17,782 cells with the
   week-1 RTL, so differences of a few per cent are noise of the flow. The radix checkers compute at full checker width; a sized version has not been built.
-- **Weighted checkers.** The closures claimed for WM=3 (single-cycle operand flips) and WM=4 (also stuck-at) rest on the argument in `docs/WEIGHTED_CHECKER.md` and on
-  simulation. The bounded formal runs found every predicted escape but timed out on every job where the argument predicts PASS.
-- **Untested.** `flow/sg13g2/` (the ORFS configuration for IHP SG13G2) and `.github/workflows/ci.yml` have never been run.
+- **Weighted checkers.** The closures claimed for WM=3 (single-cycle operand flips) and WM=4 (also stuck-at) are now proved at DW=8, AW=32 for N=4
+  (`docs/FORMAL_PROOF.md`), assuming the fault-free checker raises no false alarm; that assumption is tested but not proved at full width. The error-form
+  step was run on the N=4 tile only, and the linear check-sum step is read off the RTL.
+- **Untested.** `flow/sg13g2/` (the ORFS configuration for IHP SG13G2) has never been run. The GitHub Actions workflow runs and passed on the week-1 and week-2 pushes.
 - **Literature.** `docs/PRIOR_ART.md` lists every entry as not read in full. No novelty claim should be made until the papers are read and the check is repeated.
 - **Licence.** MIT (see `LICENSE`).
 

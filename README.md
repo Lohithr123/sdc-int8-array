@@ -39,7 +39,7 @@ catch it earlier and more cheaply, but random fault-injection only *samples* fau
 | `analysis/summarize.py` | Aggregation, Wilson and bootstrap intervals, summary tables |
 | `tests/` | pytest suite: layout, fault-free equivalence, RTL against model under faults, ABFT properties, network |
 | `results/` | Raw campaign data, formal results, summary CSVs |
-| `docs/` | [`THREAT_MODEL.md`](docs/THREAT_MODEL.md), [`STATUS.md`](docs/STATUS.md), [`PLAN.md`](docs/PLAN.md), [`PRIOR_ART.md`](docs/PRIOR_ART.md), [`WEIGHTED_CHECKER.md`](docs/WEIGHTED_CHECKER.md), figures |
+| `docs/` | [`THREAT_MODEL.md`](docs/THREAT_MODEL.md), [`STATUS.md`](docs/STATUS.md), [`PLAN.md`](docs/PLAN.md), [`PRIOR_ART.md`](docs/PRIOR_ART.md), [`WEIGHTED_CHECKER.md`](docs/WEIGHTED_CHECKER.md), [`FORMAL_PROOF.md`](docs/FORMAL_PROOF.md), figures |
 | `flow/sg13g2/` | Open-source ASIC flow configuration for IHP SG13G2 (untested stub) |
 
 ## Quick start
@@ -53,6 +53,7 @@ bash tools/make_shims.sh venv/shim        # yosys / smtbmc wrappers for the YoWA
 export SDC_TOOLS=$PWD/venv/shim
 make test                                  # 70 tests; a few minutes, mostly building the Verilator models
 make formal-tiny crosscheck                # bounded proofs and the exhaustive check at tiny widths
+make proof-int8                            # the week-3 proof at 8/32-bit widths (about 2 hours on 2 cores)
 make campaigns                             # regenerates results/ (long; try make campaigns-quick first)
 ```
 
@@ -67,8 +68,9 @@ Details, confidence intervals and limits are in [`docs/STATUS.md`](docs/STATUS.m
 - The light scalar checker is blind to some activation and weight pipeline-register faults once N >= 3.
 - Week 2: weighting the scalar check by powers of two does not remove that blind spot. Radix weights 2^(DW*i) remove it for
   single-cycle flips, and 2^((DW+clog2 K)i) also for stuck-at faults, by an argument for all array sizes and widths, at the
-  price of a wider checker. The formal runs find the escapes but do not yet prove the closures; see
-  [`docs/WEIGHTED_CHECKER.md`](docs/WEIGHTED_CHECKER.md).
+  price of a wider checker; see [`docs/WEIGHTED_CHECKER.md`](docs/WEIGHTED_CHECKER.md).
+- Week 3: that claim is now proved by machine at the real widths (8-bit operands, 32-bit accumulators) for a 4x4 tile,
+  assuming the checker raises no false alarm without a fault; see [`docs/FORMAL_PROOF.md`](docs/FORMAL_PROOF.md).
 - Faults in the control logic (counter, done flag) give silent corruption or a hang under every checker; the sequencer here is not hardened.
 - In the unprotected network run, low accumulator bits were masked by the model while high bits often changed the predicted label.
 
