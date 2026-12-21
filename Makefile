@@ -1,6 +1,6 @@
 # Quick reference. Assumes the pip packages in requirements.txt (see docs/STATUS.md for the tool setup used).
 PY ?= python3
-.PHONY: test lint formal-tiny formal-tiny3 crosscheck proof-int8 campaigns campaigns-quick synth
+.PHONY: test lint formal-tiny formal-tiny3 crosscheck proof-int8 campaigns campaigns-quick synth cnn
 
 test:
 	$(PY) -m pytest -q tests
@@ -20,3 +20,6 @@ campaigns-quick:   ; $(PY) -m sdcbench.run_campaigns tile --quick && $(PY) -m sd
 campaigns:         ; $(PY) -m sdcbench.run_campaigns tile && $(PY) -m sdcbench.run_campaigns ai
 
 synth:             ; $(PY) synth/gate_counts.py
+
+# week 8: INT8 CNN on Fashion-MNIST (fetches the data; the trained INT8 model is committed in results/cnn/)
+cnn:               ; sh tools/get_fashion_mnist.sh && $(PY) -m sdcbench.cnn_campaign

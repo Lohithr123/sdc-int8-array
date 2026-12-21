@@ -4,3 +4,6 @@ __pycache__/
 .pytest_cache/
 *.vcd
 venv/
+
+# datasets fetched by tools/get_fashion_mnist.sh
+data/

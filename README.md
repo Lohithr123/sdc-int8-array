@@ -39,7 +39,7 @@ catch it earlier and more cheaply, but random fault-injection only *samples* fau
 | `analysis/summarize.py` | Aggregation, Wilson and bootstrap intervals, summary tables |
 | `tests/` | pytest suite: layout, fault-free equivalence, RTL against model under faults, ABFT properties, network |
 | `results/` | Raw campaign data, formal results, summary CSVs |
-| `docs/` | [`THREAT_MODEL.md`](docs/THREAT_MODEL.md), [`STATUS.md`](docs/STATUS.md), [`PLAN.md`](docs/PLAN.md), [`PRIOR_ART.md`](docs/PRIOR_ART.md), [`WEIGHTED_CHECKER.md`](docs/WEIGHTED_CHECKER.md), [`FORMAL_PROOF.md`](docs/FORMAL_PROOF.md), [`HARDENED_CONTROL.md`](docs/HARDENED_CONTROL.md), [`READOUT_CHECK.md`](docs/READOUT_CHECK.md), figures |
+| `docs/` | [`THREAT_MODEL.md`](docs/THREAT_MODEL.md), [`STATUS.md`](docs/STATUS.md), [`PLAN.md`](docs/PLAN.md), [`PRIOR_ART.md`](docs/PRIOR_ART.md), [`WEIGHTED_CHECKER.md`](docs/WEIGHTED_CHECKER.md), [`FORMAL_PROOF.md`](docs/FORMAL_PROOF.md), [`HARDENED_CONTROL.md`](docs/HARDENED_CONTROL.md), [`READOUT_CHECK.md`](docs/READOUT_CHECK.md), [`CNN_CAMPAIGN.md`](docs/CNN_CAMPAIGN.md), figures |
 | `flow/sg13g2/` | Open-source ASIC flow configuration for IHP SG13G2 (untested stub) |
 
 ## Quick start
@@ -51,7 +51,7 @@ python3 -m venv venv && . venv/bin/activate
 pip install -r requirements.txt
 bash tools/make_shims.sh venv/shim        # yosys / smtbmc wrappers for the YoWASP packages
 export SDC_TOOLS=$PWD/venv/shim
-make test                                  # 120 tests; a few minutes, mostly building the Verilator models
+make test                                  # 122 tests; a few minutes, mostly building the Verilator models
 make formal-tiny crosscheck                # bounded proofs and the exhaustive check at tiny widths
 make proof-int8                            # the week-3 proof at 8/32-bit widths (about 2 hours on 2 cores)
 make campaigns                             # regenerates results/ (long; try make campaigns-quick first)
@@ -80,6 +80,10 @@ Details, confidence intervals and limits are in [`docs/STATUS.md`](docs/STATUS.m
 - Week 7: checking the accumulators as they are read (`RC=1`) closes the last escape. With the dual radix or row+column
   checker, the hardened sequencer and this check, no single register fault gave a silent or hung result in 20 million
   simulations; see [`docs/READOUT_CHECK.md`](docs/READOUT_CHECK.md).
+- Week 8: on an INT8 CNN for Fashion-MNIST (88.6 % accuracy), about 1 in 36 transient faults silently changes a
+  classification with no checker and about 1 in 600 with any checker alone, almost all through the post-check
+  accumulator escape; with the hardened sequencer and read-out check none did in 200,000 faults per design; see
+  [`docs/CNN_CAMPAIGN.md`](docs/CNN_CAMPAIGN.md).
 - Faults in the control logic (counter, done flag) give silent corruption or a hang under every checker; the sequencer here is not hardened.
 - In the unprotected network run, low accumulator bits were masked by the model while high bits often changed the predicted label.
 

@@ -1,0 +1,154 @@
+{
+ "float_acc": 0.8855,
+ "int8_acc_10k": 0.8856,
+ "n_img": 1000,
+ "int8_acc_campaign_images": 0.902,
+ "seed": 20261221,
+ "n_transient": 200000,
+ "max_eval": 10000,
+ "n_permanent": 80,
+ "perm_images": 48,
+ "designs": {
+  "N4_K4_DW8_AW32_CHK0_WM0": {
+   "transient": {
+    "BENIGN": 51331,
+    "DETECTED": 0,
+    "FALSE_ALARM": 0,
+    "SDC": 148026,
+    "HANG": 643,
+    "evaluated_silent_tiles": 10000,
+    "faults_with_silent_label_change": 371,
+    "silent_image_label_changes": 371
+   },
+   "permanent": {
+    "faults": 80,
+    "images_per_fault": 48,
+    "silent_label_changes": 1138,
+    "label_changes": 1138,
+    "faults_with_silent_label_change": 65
+   },
+   "seconds": 127.4
+  },
+  "N4_K4_DW8_AW32_CHK1_WM0": {
+   "transient": {
+    "BENIGN": 50089,
+    "DETECTED": 130070,
+    "FALSE_ALARM": 7266,
+    "SDC": 11923,
+    "HANG": 652,
+    "evaluated_silent_tiles": 10000,
+    "faults_with_silent_label_change": 308,
+    "silent_image_label_changes": 308
+   },
+   "permanent": {
+    "faults": 80,
+    "images_per_fault": 48,
+    "silent_label_changes": 0,
+    "label_changes": 1222,
+    "faults_with_silent_label_change": 0
+   },
+   "seconds": 126.9
+  },
+  "N4_K4_DW8_AW32_CHK3_WM4": {
+   "transient": {
+    "BENIGN": 46792,
+    "DETECTED": 116907,
+    "FALSE_ALARM": 25134,
+    "SDC": 10624,
+    "HANG": 543,
+    "evaluated_silent_tiles": 10000,
+    "faults_with_silent_label_change": 304,
+    "silent_image_label_changes": 304
+   },
+   "permanent": {
+    "faults": 80,
+    "images_per_fault": 48,
+    "silent_label_changes": 0,
+    "label_changes": 958,
+    "faults_with_silent_label_change": 0
+   },
+   "seconds": 120.5
+  },
+  "N4_K4_DW8_AW32_CHK2_WM0": {
+   "transient": {
+    "BENIGN": 43758,
+    "DETECTED": 101256,
+    "FALSE_ALARM": 45277,
+    "SDC": 9191,
+    "HANG": 518,
+    "evaluated_silent_tiles": 9191,
+    "faults_with_silent_label_change": 299,
+    "silent_image_label_changes": 299
+   },
+   "permanent": {
+    "faults": 80,
+    "images_per_fault": 48,
+    "silent_label_changes": 0,
+    "label_changes": 838,
+    "faults_with_silent_label_change": 0
+   },
+   "seconds": 119.8
+  },
+  "N4_K4_DW8_AW32_CHK1_WM0_HC_RC": {
+   "transient": {
+    "BENIGN": 49050,
+    "DETECTED": 142006,
+    "FALSE_ALARM": 8873,
+    "SDC": 71,
+    "HANG": 0,
+    "evaluated_silent_tiles": 71,
+    "faults_with_silent_label_change": 0,
+    "silent_image_label_changes": 0
+   },
+   "permanent": {
+    "faults": 80,
+    "images_per_fault": 48,
+    "silent_label_changes": 0,
+    "label_changes": 1009,
+    "faults_with_silent_label_change": 0
+   },
+   "seconds": 111.6
+  },
+  "N4_K4_DW8_AW32_CHK3_WM4_HC_RC": {
+   "transient": {
+    "BENIGN": 43627,
+    "DETECTED": 128042,
+    "FALSE_ALARM": 28331,
+    "SDC": 0,
+    "HANG": 0,
+    "evaluated_silent_tiles": 0,
+    "faults_with_silent_label_change": 0,
+    "silent_image_label_changes": 0
+   },
+   "permanent": {
+    "faults": 80,
+    "images_per_fault": 48,
+    "silent_label_changes": 0,
+    "label_changes": 843,
+    "faults_with_silent_label_change": 0
+   },
+   "seconds": 121.7
+  },
+  "N4_K4_DW8_AW32_CHK2_WM0_HC_RC": {
+   "transient": {
+    "BENIGN": 38105,
+    "DETECTED": 112001,
+    "FALSE_ALARM": 49894,
+    "SDC": 0,
+    "HANG": 0,
+    "evaluated_silent_tiles": 0,
+    "faults_with_silent_label_change": 0,
+    "silent_image_label_changes": 0
+   },
+   "permanent": {
+    "faults": 80,
+    "images_per_fault": 48,
+    "silent_label_changes": 0,
+    "label_changes": 1158,
+    "faults_with_silent_label_change": 0
+   },
+   "seconds": 115.6
+  }
+ },
+ "seconds": 844.6
+}

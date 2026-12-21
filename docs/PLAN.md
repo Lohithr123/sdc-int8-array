@@ -18,6 +18,7 @@ Goal: a paper whose contribution is (1) a machine-checked classification of the 
    Week 5 (done): two one-directional radix scalars (`CHK=3`): proved, but no cheaper than row+column within noise.
    Week 6 (done): hardened sequencer (`HC=1`): no silent or hung result from control faults (`docs/HARDENED_CONTROL.md`).
    Week 7 (done): read-out check (`RC=1`): no known single register-fault escape in the full design (`docs/READOUT_CHECK.md`).
+   Week 8 (done): INT8 CNN on Fashion-MNIST, network-level campaign on seven designs (`docs/CNN_CAMPAIGN.md`).
 5. Weeks 4-8: scale the model (a small CNN / transformer block with real INT8 PTQ), larger arrays, hardened sequencer variant (the control-logic holes), area/timing on SG13G2 (flow stub is untested).
 6. Weeks 8-12: write, internal review, re-run the literature check.
 
