@@ -62,7 +62,8 @@ What this shows:
 
 - One small CNN and one dataset; a larger model has more products per decision, and the share of tile errors that
   change a label will differ.
-- Faults are injected uniformly per tile execution, so most land in the first convolution, which has most executions.
+- Faults are injected uniformly per tile execution, so each layer gets faults in proportion to its tile count: about 61 % land
+  in the second convolution, 38 % in the first and 1 % in the dense layer (`results/cnn/transient_*.npz`, field `layer`).
 - The 10,000-case cap means the no-checker and single-checker label-change rates are estimates scaled from a sample.
 - The scalar design's operand blind spot did not change a label here, but it does produce wrong products (71 per
   200,000 faults), so the absence of label changes is a property of this network and these images, not a guarantee.

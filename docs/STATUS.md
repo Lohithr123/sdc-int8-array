@@ -49,8 +49,10 @@ Brackets are 95 % intervals as written by `analysis/summarize.py`. Since week 2 
 | 4 | 64 of 128 | 64 of 128 | 64 of 128 | 0 of 128 |
 | 8 | 128 of 512 | 320 of 512 | 192 of 512 | 0 of 512 |
 
-N=8 used 100 operand pairs, so those counts can understate. The values 0, 24 and 64 for N = 2, 3 and 4 equal (N-2)*N*8; that formula was read off those three
-counts and is not derived. The N=8 counts stay below it. "Real tiles" are tiles taken from MLP inference; there the WGT blind spot never fired.
+N=8 used 100 operand pairs, so those counts can understate. The values 0, 24 and 64 for N = 2, 3 and 4 equal (N-2)*N*8, the number of
+activation-register bits that can escape: a cancellation needs at least two downstream PEs, which only the registers with
+j <= N-3 have (N-2 per row), and since the flip size e factors out of the weighted error, every bit of such a register can
+escape (`docs/WEIGHTED_CHECKER.md`). The N=8 counts stay below it because only 100 operand pairs were run. "Real tiles" are tiles taken from MLP inference; there the WGT blind spot never fired.
 
 **Check cycle and stuck-at, N=4, uniform data.** A flip of an accumulator bit at the edge that ends the check cycle was silent for all 512 accumulator
 bits under every checker, including none. Stuck-at faults in accumulators were detected under the scalar and row+column checkers (silent share 0.0);

@@ -7,8 +7,9 @@ algorithm-based fault tolerance (ABFT) checksums. It contains the chip design (R
 any flip-flop at any cycle, bounded formal proofs with exact counter-examples, and a campaign that runs a quantised neural
 network on the design to measure which faults change its predictions.
 
-> Status: research in progress. First results are in and a write-up is under way. See [`docs/STATUS.md`](docs/STATUS.md)
-> for exactly what has and has not been shown, and the limits of every number.
+> Status: the paper is available as a preprint, [doi:10.5281/zenodo.25502833](https://doi.org/10.5281/zenodo.25502833),
+> and is under peer review. See [`docs/STATUS.md`](docs/STATUS.md) for exactly what has and has not been shown, and the
+> limits of every number.
 
 ## Why this matters
 
@@ -102,7 +103,23 @@ The prior-art review is not finished ([`docs/PRIOR_ART.md`](docs/PRIOR_ART.md)),
 
 ## Citing
 
-If you use this repository, please cite it using [`CITATION.cff`](CITATION.cff).
+If you use this work, please cite the preprint:
+
+> L. Ramesh, "Closing the Escapes of Checksum Protection in an INT8 Systolic Array: Formal Analysis, Repair, and
+> Network-Level Impact," preprint, Zenodo, 2026. doi:[10.5281/zenodo.25502833](https://doi.org/10.5281/zenodo.25502833)
+
+```bibtex
+@misc{ramesh2026sdc,
+  author    = {Lohith Ramesh},
+  title     = {Closing the Escapes of Checksum Protection in an {INT8} Systolic Array: Formal Analysis, Repair, and Network-Level Impact},
+  year      = {2026},
+  publisher = {Zenodo},
+  note      = {Preprint},
+  doi       = {10.5281/zenodo.25502833}
+}
+```
+
+The software itself can be cited using [`CITATION.cff`](CITATION.cff).
 
 ## Licence
 

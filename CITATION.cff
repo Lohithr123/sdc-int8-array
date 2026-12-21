@@ -15,3 +15,14 @@ keywords:
   - algorithm-based fault tolerance
   - systolic array
   - AI accelerator
+preferred-citation:
+  type: article
+  title: "Closing the Escapes of Checksum Protection in an INT8 Systolic Array: Formal Analysis, Repair, and Network-Level Impact"
+  authors:
+    - family-names: Ramesh
+      given-names: Lohith
+  year: 2026
+  publisher:
+    name: Zenodo
+  doi: 10.5281/zenodo.25502833
+  notes: "Preprint, under peer review"
